@@ -23,8 +23,9 @@ type MessageEvent struct {
 func (evt MessageEvent) IsZero() bool { return evt.OccurredAt.IsZero() }
 
 // MessageStore is the Room grain's port onto the durable room timeline for chat
-// messages. The grain is the sole appender per room, and the append is
-// fail-closed: a message that is not durable is never cached or fanned out.
+// messages. The grain is the sole appender once the room exists (ADR-007), and the
+// append is fail-closed: a message that is not durable is never cached or fanned
+// out.
 //
 // The implementation owns its own latency budget — callers pass a plain context
 // and impose no deadline — mirroring MembershipStore and RoomLoader.

@@ -1,7 +1,8 @@
 // The event table is the append-only room timeline of messages and membership
-// system events. The Room grain is the single appender per room, so the Snowflake
-// event id is monotonic per room and orders the timeline. The Journal type writes
-// this table; the timeline read path (pagination, full-text search) reads it.
+// system events. Room creation appends the founding event, and the Room grain
+// appends every later one (ADR-007). The Snowflake event id orders the timeline, to
+// the accuracy of the minting nodes' clocks (ADR-019). The Journal type writes this
+// table; the timeline read path (pagination, full-text search) reads it.
 
 package persistence
 

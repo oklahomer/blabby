@@ -84,9 +84,10 @@ CREATE TABLE IF NOT EXISTS room (
 CREATE INDEX IF NOT EXISTS room_display_name_pgroonga_idx
     ON room USING pgroonga (display_name) WHERE status = 'active';
 
--- room_membership: current-state only (a leave deletes the row). The Room grain is
--- the sole writer. The partial unique index enforces at-most-one owner; the
--- at-least-one-owner rule is a domain invariant, not a DB constraint.
+-- room_membership: current-state only (a leave deletes the row). Room creation writes
+-- the owner's row, and the Room grain is the sole writer after that. The partial
+-- unique index enforces at-most-one owner; the at-least-one-owner rule is a domain
+-- invariant, not a DB constraint.
 CREATE TABLE IF NOT EXISTS room_membership (
     room_id   BIGINT          NOT NULL REFERENCES room (id),
     user_id   BIGINT          NOT NULL REFERENCES service_user (id),
@@ -100,9 +101,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS room_membership_one_owner_idx
     ON room_membership (room_id) WHERE role = 'owner';
 
 -- event: append-only room timeline journal holding messages and member_joined /
--- member_left system events. The Room grain is the single appender per room, so the
--- Snowflake id is monotonic per room and orders the timeline (occurred_at is
--- display-only).
+-- member_left system events. Room creation appends the founding event, and the Room
+-- grain appends every later one. The Snowflake id orders the timeline, to the accuracy
+-- of the minting nodes' clocks (occurred_at is display-only).
 CREATE TABLE IF NOT EXISTS event (
     id          BIGINT      PRIMARY KEY,
     room_id     BIGINT      NOT NULL REFERENCES room (id),

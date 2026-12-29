@@ -1,7 +1,7 @@
 // The room_membership table is the DB-authoritative record of who belongs to which
-// room and in what role. The Room grain is the sole writer (add/remove on a real
-// join/leave transition); the User grain only reads its joined rooms. Current-state
-// only: a leave deletes the row. Rows are parsed into typed value objects at the
+// room and in what role. Room creation writes the owner's row, and the Room grain is
+// the sole writer after that (ADR-007); the User grain only reads its joined rooms.
+// Current-state only: a leave deletes the row. Rows are parsed into typed value objects at the
 // boundary (parse, don't validate), so callers handle UserID/RoomRef/MembershipRole,
 // never bare ints or strings.
 
