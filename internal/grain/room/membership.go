@@ -35,9 +35,10 @@ func (evt MembershipEvent) IsZero() bool { return evt.OccurredAt.IsZero() }
 var ErrRolePermissionDenied = errors.New("room: role permission denied")
 
 // MembershipStore is the Room grain's port onto DB-authoritative membership. The
-// grain is the sole writer: a join/leave writes the room_membership row and
-// appends its derived timeline event in one transaction (fail-closed together),
-// and an activation seeds its member cache from LoadMembers.
+// grain is the sole writer once the room exists; room creation writes the owner's
+// row (ADR-007). A join/leave writes the room_membership row and appends its
+// derived timeline event in one transaction (fail-closed together), and an
+// activation seeds its member cache from LoadMembers.
 //
 // The implementation owns its own latency budget — callers pass a plain context
 // and impose no deadline — mirroring RoomLoader.

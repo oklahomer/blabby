@@ -29,9 +29,8 @@ var (
 
 // Transactor owns the transaction boundary so a caller can compose several
 // repository writes into one atomic unit — e.g. the Room grain writing a
-// room_membership change and its derived journal event together. The transaction
-// is grain-local (the grain is the single writer for a room), so no cross-grain
-// coordination is involved.
+// room_membership change and its derived journal event together. Each transaction
+// belongs to one caller, so no cross-grain coordination is involved.
 type Transactor struct {
 	pool *pgxpool.Pool
 }

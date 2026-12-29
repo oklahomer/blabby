@@ -1,7 +1,7 @@
 # ADR-007: Database-authoritative persistence — normalized entities plus an append-only event journal
 
 - **Status:** Accepted
-- **Date:** 2026-07-05
+- **Date:** 2026-12-29
 - **Related:** [ADR-008](adr-008-no-redis.md), [ADR-010](adr-010-eventual-consistency-model.md), [ADR-014](adr-014-domain-identifier-types-and-boundary-parsing.md), [ADR-019](adr-019-snowflake-ids-and-worker-lease-fencing.md), [ADR-020](adr-020-pgroonga-search-stack.md)
 
 ## Context
@@ -35,11 +35,19 @@ Concretely (the schema is `internal/persistence/schema.sql`):
   (`room_membership`), and the timeline (`event`). A grain seeds its hot state from
   the store when it activates — the Room grain fills its reference metadata via
   `RoomLoader` and its member cache via `MembershipStore.LoadMembers`
-  (`internal/grain/room/`). The grain then serves reads from memory and reflects
-  its own writes, so membership and history **survive reactivation**. The store is
-  the record of truth; the grain is a working copy rebuilt from it, not a second
-  independent writer ([ADR-008](adr-008-no-redis.md),
+  (`internal/grain/room/`). The grain then handles its own commands and queries
+  from memory and reflects its own writes, so membership and history **survive
+  reactivation**. The store is the record of truth; the grain is a working copy
+  rebuilt from it, not a second independent writer ([ADR-008](adr-008-no-redis.md),
   [ADR-010](adr-010-eventual-consistency-model.md)).
+- **One writer per room at a time.** The gateway writes a room's first rows:
+  `RoomCreationService` (`internal/gateway/room_creation.go`) commits the `room`
+  row, the creator's `owner` membership, and the founding `member_joined` event in
+  one transaction. A created room therefore always has an owner, and its timeline
+  explains that owner. The room's public code does not resolve before the commit, so
+  no Room grain can hold state that the transaction contradicts. After the commit,
+  the Room grain is the only writer of the room's membership and the only appender
+  to its timeline.
 - **Normalized entities with invariants at the boundary.** Accounts, rooms, and
   membership are ordinary relational tables with foreign keys and `NOT NULL`
   columns that express domain invariants where the database can enforce them:
@@ -52,10 +60,11 @@ Concretely (the schema is `internal/persistence/schema.sql`):
   every timeline query needs as normalized columns — `id`, `room_id`, `type`,
   `user_id`, `occurred_at` — and the type-specific fields in a single `JSONB`
   `payload` (a message's text; the actor's display name on a membership event).
-  The Room grain is the single appender per room, so within one activation the
-  ids it mints increase and order the timeline; across a reactivation onto
-  another backend node, that ordering rests on the cluster's clock-sync
-  assumption ([ADR-019](adr-019-snowflake-ids-and-worker-lease-fencing.md)).
+  Within one Room grain activation, the ids it mints increase and order the
+  timeline. Between the gateway's founding event and the grain's first append, and
+  across a reactivation onto another backend node, that ordering rests on the
+  cluster's clock-sync assumption
+  ([ADR-019](adr-019-snowflake-ids-and-worker-lease-fencing.md)).
   `occurred_at` is the single DB clock, stamped `now()`, and is display-only
   today. A reserved `client_key` unique index is the affordance for send
   idempotency.
@@ -126,8 +135,8 @@ Capture each grain's state changes as events through Proto.Actor's persistence
 provider and replay them on activation. Rejected: the durable facts here are
 current-state questions (who is in this room, what is this account) that a
 normalized row answers directly and legibly, without a replay-and-fold step on
-every activation. The timeline *is* an append-only log, but it is one table the
-Room grain appends to, not the grain's whole state rebuilt from an event stream.
+every activation. The timeline *is* an append-only log, but it is one table
+beside the entities, not the grain's whole state rebuilt from an event stream.
 Event sourcing buys audit and time-travel this system does not need, at the cost of
 a projection or fold for every read.
 

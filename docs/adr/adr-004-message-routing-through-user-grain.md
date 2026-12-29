@@ -1,8 +1,8 @@
 # ADR-004: Message routing through User grain — why User grain acts as the user's agent
 
 - **Status:** Accepted
-- **Date:** 2026-06-13
-- **Related:** [ADR-001](adr-001-grain-topology.md), [ADR-005](adr-005-unconditional-fan-out.md), [ADR-015](adr-015-command-query-vs-notification.md)
+- **Date:** 2026-12-29
+- **Related:** [ADR-001](adr-001-grain-topology.md), [ADR-005](adr-005-unconditional-fan-out.md), [ADR-007](adr-007-database-authoritative-persistence.md), [ADR-008](adr-008-no-redis.md), [ADR-010](adr-010-eventual-consistency-model.md), [ADR-015](adr-015-command-query-vs-notification.md)
 
 ## Context
 
@@ -32,9 +32,10 @@ Three forces argue against the shortest path:
 
 ## Decision
 
-**Every command and every delivery routes through the user's own User grain.
-The gateway never calls a Room grain, and a Room grain never targets a
-connection directly for room-event traffic.**
+**Every command on an existing room, every joined-rooms query, and every
+delivery routes through the user's own User grain. The gateway never calls a
+Room grain, and a Room grain never targets a connection directly for
+room-event traffic.**
 
 Outbound (commands and queries):
 
@@ -58,8 +59,28 @@ Inbound (deliveries):
   [ADR-012](adr-012-watch-based-connection-lifecycle.md)).
 
 The User grain is therefore the user's *agent*: the one stable,
-cluster-addressable representative through which everything about a user
-flows.
+cluster-addressable representative that holds the user's connections and joined
+rooms and carries the user's commands to rooms.
+
+Three requests are exceptions. The gateway serves them from PostgreSQL:
+
+- **`GET /rooms`** lists the active rooms. The list belongs to no single user or
+  room, so no grain owns it.
+- **`GET /rooms/{id}/events`** reads a room's timeline and checks the caller's
+  membership in the same database ([ADR-008](adr-008-no-redis.md)).
+- **`POST /rooms`** writes the new room, its owner membership, and its founding
+  event in one transaction
+  ([ADR-007](adr-007-database-authoritative-persistence.md)). No grain holds
+  state for a room that does not exist yet, so the write bypasses no owner. After
+  the commit, the gateway calls `JoinRoom` on the creator's User grain to add the
+  room to the joined-rooms set
+  ([ADR-010](adr-010-eventual-consistency-model.md)).
+
+The rule does not cover work that is not a user acting on a room. Login,
+registration, and email verification use the account tables directly. Request
+parsing resolves public codes (`U…` and `R…`) to internal IDs in the database.
+The maintenance trigger calls the Maintenance grain
+([ADR-021](adr-021-scheduled-maintenance-jobs.md)).
 
 ## Consequences
 
@@ -76,15 +97,18 @@ flows.
   than membership.
 - **One choke point for user-scoped policy.** Rate limiting, audit, or
   per-user middleware attach to the User grain kind once and see all of that
-  user's traffic.
+  user's room commands and deliveries. The requests that the gateway serves from
+  PostgreSQL do not pass this point, so a policy that must cover them belongs in
+  gateway middleware.
 
 ### Negative
 
-- **Every command pays an extra hop** (gateway → User grain → Room grain)
+- **Every routed command pays an extra hop** (gateway → User grain → Room grain)
   versus calling the room directly. Phase 1's latency budget absorbs this; the
   hop buys the single-owner properties above.
-- **The User grain is on the critical path for everything its user does.** A
-  slow or failed User-grain activation affects all of that user's rooms.
+- **The User grain is on the critical path for its user's room commands and
+  deliveries.** A slow or failed User-grain activation affects all of that user's
+  rooms.
   Mitigated by the grain being lightweight (two in-memory sets) and rebuildable
   on demand.
 - **Two grain kinds must stay in protocol agreement.** The User grain
@@ -134,7 +158,7 @@ the User grain.
   out to member User grains unconditionally.
 - [ADR-015](adr-015-command-query-vs-notification.md) — the synchronous shape
   of the command path and the asynchronous shape of deliveries.
-- `internal/gateway/user_grain_caller.go` — the gateway-side seam pinning
-  "all grain calls go to the User grain".
+- `internal/gateway/user_grain_caller.go` — the gateway-side seam for calls to
+  the User grain.
 - `internal/grain/user/room_client.go` — the User-grain-side seam for the
   onward hop into Room grains.

@@ -12,7 +12,7 @@ import (
 
 // JoinedRoomLoader hydrates the User grain's joined-rooms cache on activation
 // from DB-authoritative membership, so the set survives passivation / node loss.
-// It is read-only: the Room grain is the sole writer of membership.
+// It is read-only: room creation and the Room grain write membership (ADR-007).
 //
 // The implementation owns its own latency budget — callers pass a plain context
 // and impose no deadline — mirroring the Room grain's loaders.
