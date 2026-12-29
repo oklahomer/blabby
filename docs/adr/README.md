@@ -63,13 +63,13 @@ ADR numbers are permanent identifiers assigned in creation order — they are no
 | [ADR-001](adr-001-grain-topology.md) | Grain topology -- why User and Room are grains, UserConnection is a regular actor | Accepted | 2026-06-13 |
 | [ADR-002](adr-002-client-protocol.md) | Client protocol -- why HTTP for commands and queries, WebSocket for events, both JSON | Accepted | 2026-06-13 |
 | [ADR-003](adr-003-websocket-authentication.md) | WebSocket authentication -- why first-message auth over query parameter token | Accepted | 2026-06-13 |
-| [ADR-004](adr-004-message-routing-through-user-grain.md) | Message routing through User grain -- why User grain acts as the user's agent | Accepted | 2026-06-13 |
+| [ADR-004](adr-004-message-routing-through-user-grain.md) | Message routing through User grain -- why User grain acts as the user's agent | Accepted | 2026-12-29 |
 | [ADR-005](adr-005-unconditional-fan-out.md) | Unconditional fan-out -- why Room grain sends to all members regardless of connection state | Accepted | 2026-06-13 |
 | [ADR-006](adr-006-bidirectional-watch-pattern.md) | Bidirectional watch pattern -- why both sides watch each other for self-healing | Accepted | 2026-07-12 |
-| [ADR-007](adr-007-database-authoritative-persistence.md) | Database-authoritative persistence -- normalized entities plus an append-only event journal | Accepted | 2026-07-05 |
-| [ADR-008](adr-008-no-redis.md) | No Redis -- why grain memory hydrated from the store replaces a cache tier | Accepted | 2026-07-05 |
+| [ADR-007](adr-007-database-authoritative-persistence.md) | Database-authoritative persistence -- normalized entities plus an append-only event journal | Accepted | 2026-12-29 |
+| [ADR-008](adr-008-no-redis.md) | No Redis -- why grain memory hydrated from the store replaces a cache tier | Accepted | 2026-12-29 |
 | [ADR-009](adr-009-error-response-format.md) | Error response format -- why dual numeric + string codes with range encoding | Accepted | 2026-06-13 |
-| [ADR-010](adr-010-eventual-consistency-model.md) | Eventual consistency model -- why grains are single-writer and reads are eventually consistent | Accepted | 2026-06-13 |
+| [ADR-010](adr-010-eventual-consistency-model.md) | Eventual consistency model -- why grains are single-writer and reads are eventually consistent | Accepted | 2026-12-29 |
 | [ADR-011](adr-011-cross-boundary-pid-propagation.md) | Cross-boundary PID propagation -- pass `*actor.PID` in the proto body, not `ctx.Sender()` | Accepted | 2026-04-30 |
 | [ADR-012](adr-012-watch-based-connection-lifecycle.md) | Watch-based connection lifecycle -- no explicit Deregister, key by PID | Accepted | 2026-05-02 |
 | [ADR-013](adr-013-business-errors-as-response-values.md) | Business errors as response values -- carried by a shared `ErrorDetail`, not gRPC status | Accepted | 2026-05-03 |
@@ -78,7 +78,7 @@ ADR numbers are permanent identifiers assigned in creation order — they are no
 | [ADR-016](adr-016-gateway-backend-tier-separation.md) | Gateway as cluster client, backend as cluster member -- tier separation | Accepted | 2026-06-03 |
 | [ADR-017](adr-017-supervision-strategy.md) | Supervision policy for non-grain actors -- Stop when a rebuilt instance can't do useful work, Restart when it can | Accepted | 2026-06-08 |
 | [ADR-018](adr-018-http-authentication-boundary.md) | HTTP authentication boundary -- middleware in the gateway, transport-agnostic primitives in auth, identity as explicit arguments | Accepted | 2026-06-13 |
-| [ADR-019](adr-019-snowflake-ids-and-worker-lease-fencing.md) | Snowflake ids and worker-lease fencing -- time-ordered ids minted safely across a cluster | Accepted | 2026-07-05 |
+| [ADR-019](adr-019-snowflake-ids-and-worker-lease-fencing.md) | Snowflake ids and worker-lease fencing -- time-ordered ids minted safely across a cluster | Accepted | 2026-12-29 |
 | [ADR-020](adr-020-pgroonga-search-stack.md) | PGroonga search stack -- CJK-capable full-text in PostgreSQL, hand-written SQL over pgx | Accepted | 2026-07-05 |
 | [ADR-021](adr-021-scheduled-maintenance-jobs.md) | Scheduled maintenance jobs -- an internal trigger, a singleton grain, and an advisory-lock backstop | Accepted | 2026-07-06 |
 | [ADR-022](adr-022-protoactor-metrics-exposure.md) | Proto.Actor metrics exposure -- an owned MeterProvider on a dedicated Prometheus registry, exposed per binary | Accepted | 2026-07-11 |

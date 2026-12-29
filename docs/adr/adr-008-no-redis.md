@@ -1,7 +1,7 @@
 # ADR-008: No Redis — why grain memory hydrated from the store replaces a cache tier
 
 - **Status:** Accepted
-- **Date:** 2026-07-05
+- **Date:** 2026-12-29
 - **Related:** [ADR-007](adr-007-database-authoritative-persistence.md), [ADR-010](adr-010-eventual-consistency-model.md), [ADR-005](adr-005-unconditional-fan-out.md)
 
 ## Context
@@ -31,16 +31,20 @@ store-of-record usually triggers.
 
 **No. A grain's in-memory state is a working copy hydrated from the authoritative
 store, and it is also the read path for hot state — there is no separate cache tier,
-in any phase. Reads that need hot state ask the grain; reads that need history
-beyond the grain's window query PostgreSQL directly. No Redis.**
+in any phase. Reads that need hot state ask the grain; reads that need the room
+catalogue, or history beyond the grain's window, query PostgreSQL directly. No
+Redis.**
 
 - **Hot state is served by the owning grain from memory.** Membership, the
   recent-message window, and connection sets are answered by the grain, hydrated
   from the store on activation ([ADR-007](adr-007-database-authoritative-persistence.md)).
   The grain's copy is not a second *independent* writer racing the database — it is
   rebuilt from the record of truth and reflects the grain's own serialized writes.
-- **Cold reads go straight to PostgreSQL.** History pagination beyond the
-  in-memory window is read from the gateway tier directly against the database.
+- **Cold reads go straight to PostgreSQL.** The room catalogue and history
+  pagination beyond the in-memory window are read from the gateway tier directly
+  against the database. A history read also checks the caller's membership there.
+  The membership row is the record of truth, and the check activates no grain for a
+  request that otherwise needs only the database.
   Accepting the database's latency for cold queries is the trade; cold queries are
   rare and bounded in a chat workload.
 - **Presence-like facts stay with their owning actors.**

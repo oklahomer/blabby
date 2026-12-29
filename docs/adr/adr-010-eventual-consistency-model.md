@@ -1,8 +1,8 @@
 # ADR-010: Eventual consistency model — why grains are single-writer and reads are eventually consistent
 
 - **Status:** Accepted
-- **Date:** 2026-06-13
-- **Related:** [ADR-007](adr-007-database-authoritative-persistence.md), [ADR-013](adr-013-business-errors-as-response-values.md), [ADR-015](adr-015-command-query-vs-notification.md), [ADR-017](adr-017-supervision-strategy.md)
+- **Date:** 2026-12-29
+- **Related:** [ADR-007](adr-007-database-authoritative-persistence.md), [ADR-008](adr-008-no-redis.md), [ADR-013](adr-013-business-errors-as-response-values.md), [ADR-015](adr-015-command-query-vs-notification.md), [ADR-017](adr-017-supervision-strategy.md)
 
 ## Context
 
@@ -28,8 +28,8 @@ the project's otherwise-immutable style.
 
 **Each grain is the single writer of its own state. Cross-grain facts
 converge through message flow rather than transactions, and every read is a
-point-in-time answer from exactly one grain. Divergence windows are accepted
-and reported honestly rather than masked.**
+point-in-time answer from one source: a grain or the database. Divergence windows
+are accepted and reported honestly rather than masked.**
 
 Concretely:
 
@@ -41,10 +41,22 @@ Concretely:
   owner's mailbox: if that response is lost in transit, the room knows a
   member whose own joined-rooms set disagrees, until a later command
   re-aligns them — the system does not roll back the half that succeeded.
-- **Reads ask one owner.** `GET /rooms/joined` reads the User grain's set;
-  room membership checks read the Room grain's set. A reader observes that
-  grain's state *as of its place in that grain's mailbox*, not a global
-  snapshot. Two reads against two grains may reflect different moments.
+- **A created room reaches the joined-rooms set by a best-effort call.** The
+  gateway commits a new room and its owner membership to the database
+  ([ADR-007](adr-007-database-authoritative-persistence.md)), then calls `JoinRoom`
+  on the creator's User grain. If that call fails, `POST /rooms` still returns 201.
+  A User grain that was already active then omits the room from
+  `GET /rooms/joined` until it reactivates or a repeated join of that room
+  succeeds. Listing the rooms again or reconnecting reaches the same activation, so
+  neither one repairs the set, and both restart the grain's passivation timer. The
+  omission can therefore last as long as the user stays active. The creator can
+  still send and receive messages in the room.
+- **Each read asks one source.** `GET /rooms/joined` reads the User grain's set.
+  The Room grain checks membership for its own commands against its member set. The
+  gateway checks membership for a timeline read against PostgreSQL
+  ([ADR-008](adr-008-no-redis.md)). A reader observes a grain's state *as of its
+  place in that grain's mailbox*, or the database's committed state, not a global
+  snapshot. Two reads against two sources may reflect different moments.
 - **Notifications are convergence carriers, not guarantees.** Room events
   propagate best-effort ([ADR-015](adr-015-command-query-vs-notification.md),
   [ADR-005](adr-005-unconditional-fan-out.md)); a missed event is repaired by

@@ -1,7 +1,7 @@
 # ADR-019: Snowflake ids and worker-lease fencing — time-ordered ids minted safely across a cluster
 
 - **Status:** Accepted
-- **Date:** 2026-07-05
+- **Date:** 2026-12-29
 - **Related:** [ADR-007](adr-007-database-authoritative-persistence.md), [ADR-014](adr-014-domain-identifier-types-and-boundary-parsing.md), [ADR-016](adr-016-gateway-backend-tier-separation.md), [ADR-008](adr-008-no-redis.md)
 
 ## Context
@@ -90,11 +90,13 @@ actually expires — so the worker id is safe for another node to lease.
   ids minted on *different* nodes sort by creation time only to the accuracy of the
   nodes' clock synchronization — the standard Snowflake operating assumption (NTP).
   Because the timestamp sits in the high bits, clocks within a few milliseconds still
-  order correctly; the exposure is narrow but real: when a Room grain reactivates on a
-  node whose clock lags the one that last appended to that room, the next id can fall
-  *below* the room's latest, inverting the timeline within the skew window. The single
-  appender per room ([ADR-007](adr-007-database-authoritative-persistence.md)) removes
-  intra-node races but does not bound cross-node skew. `occurred_at` (the single
+  order correctly; the exposure is narrow but real in two cases. A Room grain can
+  reactivate on a node whose clock lags the one that last appended to that room. The
+  gateway mints a new room's founding event, and the backend node that appends the next
+  event can lag the gateway. In both cases the next id can fall *below* the room's
+  latest, inverting the timeline within the skew window. Having one writer per room at
+  a time ([ADR-007](adr-007-database-authoritative-persistence.md)) removes intra-node
+  races but does not bound cross-node skew. `occurred_at` (the single
   Postgres `now()` clock) is a skew-free reference the timeline could order by, or a
   per-room monotonic floor could be enforced at append, if a hard guarantee is ever
   required; today the system accepts NTP-level synchronization as an operational
