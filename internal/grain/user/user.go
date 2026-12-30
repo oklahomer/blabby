@@ -50,7 +50,13 @@ const (
 	eventUserRoomsQueried               = "user.rooms.queried"
 	eventUserProfileSeedFailed          = "user.profile.seed_failed"
 	eventUserRoomResponseInvalid        = "user.room.response_invalid"
+	eventUserRecentEventsFetchFailed    = "user.recent_events.fetch_failed"
+	eventUserRecentEventsSupervision    = "user.recent_events.supervision"
 )
+
+// userGrainKind is the cluster kind name registered by the generated
+// NewUserGrainKind. The log envelopes below must agree with it.
+const userGrainKind = "UserGrain"
 
 // passivationTimeout is the receive-timeout the User kind passivates on.
 // User grain is connection-bearing; passivating too eagerly drops the
@@ -85,6 +91,10 @@ type Grain struct {
 	// membership on activation. Left nil in tests that only exercise in-memory
 	// cache maintenance; production injects it via NewKind.
 	joinedLoader JoinedRoomLoader
+
+	// recent delivers the joined rooms' recent events to a newly registered
+	// connection, off this grain's message goroutine.
+	recent recentEventsDispatcher
 }
 
 // ErrProfileNotFound is returned by Directory.Resolve when no profile exists for
@@ -145,7 +155,9 @@ func NewKind(dir Directory, opts ...Option) *cluster.Kind {
 		// generated dispatch routes them to ReceiveDefault (its SystemMessage
 		// arm would otherwise discard them and connection eviction would
 		// never run). Logging stays last per the middleware-order rule.
-		actor.WithReceiverMiddleware(middleware.TranslateTerminated(), middleware.GrainLogging("UserGrain")),
+		actor.WithReceiverMiddleware(middleware.TranslateTerminated(), middleware.GrainLogging(userGrainKind)),
+		// Governs the recent-events worker child; see supervision.go.
+		actor.WithSupervisor(newRecentEventsSupervisor(nil)),
 	)
 }
 
@@ -161,6 +173,12 @@ func (g *Grain) Init(ctx cluster.GrainContext) {
 	}
 	g.self = g.resolveSelf(ctx)
 	g.hydrateJoinedRooms(ctx)
+	if g.recent == nil {
+		pid := ctx.Spawn(actor.PropsFromProducer(func() actor.Actor {
+			return &recentEventsWorker{rooms: g.rooms}
+		}))
+		g.recent = &actorRecentEventsDispatcher{pid: pid}
+	}
 }
 
 // hydrateJoinedRooms seeds the joined-rooms cache from the source of truth on
@@ -274,6 +292,9 @@ func (g *Grain) ReceiveDefault(ctx cluster.GrainContext) {
 // The success response carries this activation's own PID (grain_pid) so the
 // connection can arm the reverse watch and re-register when the activation
 // dies — the other half of the bidirectional watch (ADR-006).
+//
+// The recent events of every joined room follow as separate messages to the
+// registering connection only (ADR-008). The response does not wait for them.
 func (g *Grain) RegisterConnection(req *userpb.RegisterConnectionRequest, ctx cluster.GrainContext) (*userpb.RegisterConnectionResponse, error) {
 	requesterPid := req.GetRequesterPid()
 	if requesterPid == nil {
@@ -304,6 +325,14 @@ func (g *Grain) RegisterConnection(req *userpb.RegisterConnectionRequest, ctx cl
 		"pid_address", pid.GetAddress(),
 		"pid_id", pid.GetId(),
 	)
+	for _, room := range g.state.joinedRoomRefs() {
+		g.recent.dispatch(ctx, &recentEventsJob{
+			recipient: pid,
+			room:      room,
+			userID:    ctx.Identity(),
+			grainKind: ctx.Kind(),
+		})
+	}
 	return &userpb.RegisterConnectionResponse{
 		GrainPid: &userpb.PID{Address: ctx.Self().Address, Id: ctx.Self().Id},
 	}, nil
@@ -312,6 +341,11 @@ func (g *Grain) RegisterConnection(req *userpb.RegisterConnectionRequest, ctx cl
 // JoinRoom routes a join command to the Room grain identified by req.RoomId
 // and, on success, records the room in the user's joined set. Business
 // errors from the Room grain are parsed and canonicalized before forwarding.
+//
+// A new member receives the room's recent events after the joined event; see
+// NotifyRoomEvent. An existing member gets no such event, so if this activation does
+// not know the room yet, which follows a room creation or a lost response, the recent
+// events are sent from here (ADR-008).
 func (g *Grain) JoinRoom(req *userpb.JoinRoomRequest, ctx cluster.GrainContext) (*userpb.JoinRoomResponse, error) {
 	roomID, err := id.ParseRoomID(req.GetRoomId())
 	if err != nil {
@@ -330,6 +364,7 @@ func (g *Grain) JoinRoom(req *userpb.JoinRoomRequest, ctx cluster.GrainContext) 
 		logTransportError(ctx, "JoinRoom", roomID, err)
 		return &userpb.JoinRoomResponse{Error: errDetail(errcode.InternalError, "failed to reach room")}, nil
 	}
+	alreadyMember := false
 	if roomErr := roomResp.GetError(); roomErr != nil {
 		code, detail := parseRoomError(ctx, "JoinRoom", roomID, roomErr)
 		// Room keeps its action-oriented contract and reports an existing
@@ -339,6 +374,7 @@ func (g *Grain) JoinRoom(req *userpb.JoinRoomRequest, ctx cluster.GrainContext) 
 		if code != errcode.RoomAlreadyMember {
 			return &userpb.JoinRoomResponse{Error: detail}, nil
 		}
+		alreadyMember = true
 	}
 
 	// A loaded Room grain returns its RoomRef on both the success and
@@ -358,6 +394,7 @@ func (g *Grain) JoinRoom(req *userpb.JoinRoomRequest, ctx cluster.GrainContext) 
 		return &userpb.JoinRoomResponse{Error: errDetail(errcode.InternalError, "room operation failed")}, nil
 	}
 
+	known := g.state.hasJoined(roomID)
 	g.state.joinRoom(roomRef)
 	slog.Info(eventUserRoomJoined,
 		"grain_type", ctx.Kind(),
@@ -365,6 +402,10 @@ func (g *Grain) JoinRoom(req *userpb.JoinRoomRequest, ctx cluster.GrainContext) 
 		"user_id", ctx.Identity(),
 		"room_id", roomID,
 	)
+
+	if alreadyMember && !known {
+		g.sendRecentEvents(ctx, g.state.connectionPIDs(), roomRef)
+	}
 	return &userpb.JoinRoomResponse{}, nil
 }
 
@@ -488,6 +529,12 @@ func (g *Grain) ForwardMessage(req *userpb.ForwardMessageRequest, ctx cluster.Gr
 // unchanged. The User grain does NOT mutate joined_rooms in response to
 // NotifyRoomEvent; joined_rooms is updated only by JoinRoom/LeaveRoom so
 // the user's own command outcomes remain the single source of truth.
+//
+// The user's own join is followed by the room's recent events (ADR-008). They are
+// fetched here rather than in the worker: later messages of the room wait behind
+// this call, so each connection receives the joined event, the recent events, and
+// the live messages in that order. The Room grain does not wait for its
+// notifications, so it is free to answer.
 func (g *Grain) NotifyRoomEvent(req *userpb.NotifyRoomEventRequest, ctx cluster.GrainContext) (*userpb.NotifyRoomEventResponse, error) {
 	pids := g.state.connectionPIDs()
 	slog.Info(middleware.EventGrainFanout,
@@ -500,6 +547,23 @@ func (g *Grain) NotifyRoomEvent(req *userpb.NotifyRoomEventRequest, ctx cluster.
 		"target_count", len(pids),
 	)
 	g.fanOut(ctx, pids, req)
+
+	ownJoin := req.GetEventType() == userpb.RoomEventType_ROOM_EVENT_TYPE_JOINED && req.GetUser().GetId() == ctx.Identity()
+	if !ownJoin {
+		return &userpb.NotifyRoomEventResponse{}, nil
+	}
+	roomRef, err := parseRoomRef(req.GetRoom())
+	if err != nil {
+		slog.Error(eventUserRoomResponseInvalid,
+			"grain_type", ctx.Kind(),
+			"grain_id", ctx.Identity(),
+			"operation", "NotifyRoomEvent",
+			"room_id", req.GetRoom().GetRoomId(),
+			"error", err,
+		)
+		return &userpb.NotifyRoomEventResponse{}, nil
+	}
+	g.sendRecentEvents(ctx, pids, roomRef)
 	return &userpb.NotifyRoomEventResponse{}, nil
 }
 
@@ -519,6 +583,27 @@ func (g *Grain) GetJoinedRooms(_ *userpb.GetJoinedRoomsRequest, ctx cluster.Grai
 		rooms[i] = protoRoomRef(ref)
 	}
 	return &userpb.GetJoinedRoomsResponse{Rooms: rooms}, nil
+}
+
+// sendRecentEvents fetches the recent events of room and delivers them to each PID.
+// On a failure it sends nothing: the join stands, and a client that holds no recent
+// events for the room reads the history endpoint. Without a connection it does not ask
+// the room; one that registers later receives the recent events then.
+func (g *Grain) sendRecentEvents(ctx cluster.GrainContext, pids []*actor.PID, room domain.RoomRef) {
+	if len(pids) == 0 {
+		return
+	}
+	recent, err := fetchRecentEvents(g.rooms, room.ID(), ctx.Identity())
+	if err != nil {
+		slog.Warn(eventUserRecentEventsFetchFailed,
+			"grain_type", ctx.Kind(),
+			"grain_id", ctx.Identity(),
+			"room_id", room.ID(),
+			"error", err,
+		)
+		return
+	}
+	g.fanOut(ctx, pids, &userpb.RecentEventsDelivery{Room: protoRoomRef(room), Recent: recent})
 }
 
 // fanOut delivers msg to each PID using either the test-injected sender
@@ -573,7 +658,7 @@ func parseRoomError(ctx cluster.GrainContext, operation string, roomID id.RoomID
 	return code, errDetail(code, detail.GetMessage())
 }
 
-// parseRoomRef parses the proto RoomRef carried on a Join response into a typed
+// parseRoomRef parses the proto RoomRef received from a Room grain into a typed
 // domain.RoomRef at the grain boundary (parse, don't validate). A nil ref, an
 // invalid id or public code, an unknown status, or a blank/over-long name is
 // rejected so the caller can fail closed rather than cache a degraded entry.

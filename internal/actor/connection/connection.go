@@ -31,6 +31,7 @@ import (
 	"github.com/oklahomer/blabby/internal/errcode"
 	"github.com/oklahomer/blabby/internal/id"
 	"github.com/oklahomer/blabby/internal/middleware"
+	"github.com/oklahomer/blabby/internal/roomevents"
 )
 
 // actorType is the canonical actor_type value emitted by every log call from
@@ -63,6 +64,8 @@ const (
 	eventConnectionEventUnknown           = "connection.event.unknown"
 	eventConnectionRoomRefInvalid         = "connection.room_ref.invalid"
 	eventConnectionUserRefInvalid         = "connection.user_ref.invalid"
+	eventConnectionRecentEventsInvalid    = "connection.recent_events.invalid"
+	eventConnectionRecentEventsDropped    = "connection.recent_events.dropped"
 	eventConnectionCloseInitiated         = "connection.close_initiated"
 	eventConnectionCloseFrameError        = "connection.close_frame.error"
 	eventConnectionReadPumpPanic          = "connection.read_pump.panic"
@@ -72,6 +75,12 @@ const (
 const (
 	defaultAuthTimeout = 5 * time.Second
 	outboundBufferSize = 64
+
+	// recentEventsQueueLimit is the outbound queue length from which recent events
+	// are dropped. They arrive one frame per joined room, so without a limit a user
+	// in many rooms could fill the buffer, and the next live message would stop the
+	// connection.
+	recentEventsQueueLimit = outboundBufferSize / 2
 
 	// Re-registration retry policy (ADR-006). A re-register addresses the
 	// grain by identity, which itself reactivates it, so the first attempt
@@ -392,6 +401,8 @@ func (uc *UserConnection) postAuthBehavior(ctx actor.Context) {
 		uc.forwardMessage(ctx, msg)
 	case *userpb.NotifyRoomEventRequest:
 		uc.forwardRoomEvent(ctx, msg)
+	case *userpb.RecentEventsDelivery:
+		uc.forwardRecentEvents(ctx, msg)
 	case *actor.Terminated:
 		// Death of the watched User grain activation. Anything else — e.g. a
 		// late notification for an already-replaced activation — is ignored.
@@ -699,6 +710,34 @@ func (uc *UserConnection) forwardRoomEvent(ctx actor.Context, req *userpb.Notify
 	}
 }
 
+// forwardRecentEvents relays one room's recent events to the client. They are
+// optional: a frame that is malformed or does not fit is dropped, and a client that
+// holds no recent events for that room reads the history endpoint.
+func (uc *UserConnection) forwardRecentEvents(ctx actor.Context, msg *userpb.RecentEventsDelivery) {
+	roomCode, ok := uc.roomCodeFromRef(ctx, msg.GetRoom())
+	if !ok {
+		return
+	}
+	if msg.GetRecent() == nil {
+		slog.Error(eventConnectionRecentEventsInvalid,
+			uc.logAttrs(ctx, "room_id", roomCode, "reason", "missing_recent_events")...)
+		return
+	}
+	page, err := roomevents.FromProto(msg.GetRecent())
+	if err != nil {
+		slog.Error(eventConnectionRecentEventsInvalid,
+			uc.logAttrs(ctx, "room_id", roomCode, "reason", "unparseable_event", "error", err)...)
+		return
+	}
+	// This actor is the only sender on the channel, so its length can only shrink
+	// between the check and the send.
+	if len(uc.outbound) >= recentEventsQueueLimit {
+		slog.Warn(eventConnectionRecentEventsDropped, uc.logAttrs(ctx, "room_id", roomCode)...)
+		return
+	}
+	uc.sendOutboundBestEffort(ctx, &RecentEvents{RoomID: roomCode, Page: page})
+}
+
 func protoTime(ts *timestamppb.Timestamp) time.Time {
 	if ts == nil {
 		return time.Time{}
@@ -722,9 +761,10 @@ func (uc *UserConnection) sendOutbound(ctx actor.Context, msg any) {
 }
 
 // sendOutboundBestEffort enqueues msg if there is room and otherwise drops it.
-// Used for the pre-auth AuthFailed courtesy frames: each send is immediately
-// followed by the closing transition, so dropping one only costs the peer a
-// nicer error message — the close itself still happens.
+// Used for messages the peer can do without. The pre-auth AuthFailed courtesy
+// frames are immediately followed by the closing transition, so dropping one only
+// costs the peer a nicer error message. After a dropped RecentEvents, a client
+// that holds none for that room reads its history over HTTP.
 func (uc *UserConnection) sendOutboundBestEffort(ctx actor.Context, msg any) {
 	select {
 	case uc.outbound <- msg:

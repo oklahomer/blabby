@@ -208,12 +208,13 @@ func run(cfg config, dbCfg postgres.Config, cc clusterboot.Config) error {
 	// this same pool, so every member resolves identical UserRefs from the one
 	// shared source.
 	deps := clusterboot.GrainDeps{
-		Directory:   user.NewRepoDirectory(pool),
-		RoomLoader:  room.NewRoomRepoLoader(pool),
-		Membership:  room.NewMembershipStore(pool, leaseManager),
-		Messages:    room.NewMessageStore(pool, leaseManager),
-		JoinedRooms: user.NewJoinedRoomLoader(pool),
-		Sweeper:     sweeper,
+		Directory:    user.NewRepoDirectory(pool),
+		RoomLoader:   room.NewRoomRepoLoader(pool),
+		Membership:   room.NewMembershipStore(pool, leaseManager),
+		Messages:     room.NewMessageStore(pool, leaseManager),
+		RecentEvents: room.NewRecentEventLoader(pool),
+		JoinedRooms:  user.NewJoinedRoomLoader(pool),
+		Sweeper:      sweeper,
 	}
 
 	c := clusterboot.Build(cc, tel, clusterboot.Kinds(deps)...)

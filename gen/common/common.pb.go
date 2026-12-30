@@ -9,6 +9,7 @@ package commonpb
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -20,6 +21,60 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+// Kind is nested because the grain code generator emits a file that does not
+// compile for a top-level enum in a proto file without a service.
+type TimelineEvent_Kind int32
+
+const (
+	TimelineEvent_KIND_UNSPECIFIED   TimelineEvent_Kind = 0
+	TimelineEvent_KIND_MESSAGE       TimelineEvent_Kind = 1
+	TimelineEvent_KIND_MEMBER_JOINED TimelineEvent_Kind = 2
+	TimelineEvent_KIND_MEMBER_LEFT   TimelineEvent_Kind = 3
+)
+
+// Enum value maps for TimelineEvent_Kind.
+var (
+	TimelineEvent_Kind_name = map[int32]string{
+		0: "KIND_UNSPECIFIED",
+		1: "KIND_MESSAGE",
+		2: "KIND_MEMBER_JOINED",
+		3: "KIND_MEMBER_LEFT",
+	}
+	TimelineEvent_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED":   0,
+		"KIND_MESSAGE":       1,
+		"KIND_MEMBER_JOINED": 2,
+		"KIND_MEMBER_LEFT":   3,
+	}
+)
+
+func (x TimelineEvent_Kind) Enum() *TimelineEvent_Kind {
+	p := new(TimelineEvent_Kind)
+	*p = x
+	return p
+}
+
+func (x TimelineEvent_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TimelineEvent_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_common_common_proto_enumTypes[0].Descriptor()
+}
+
+func (TimelineEvent_Kind) Type() protoreflect.EnumType {
+	return &file_common_common_proto_enumTypes[0]
+}
+
+func (x TimelineEvent_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TimelineEvent_Kind.Descriptor instead.
+func (TimelineEvent_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_common_common_proto_rawDescGZIP(), []int{5, 0}
+}
 
 // ErrorDetail is the canonical business-error carrier for grain RPC
 // responses. Every grain response that can fail with a domain outcome
@@ -406,11 +461,158 @@ func (x *JoinedRoomRef) GetMetadataVersion() int64 {
 	return 0
 }
 
+// TimelineEvent is one durable room-timeline event: a chat message, or a member
+// joining or leaving.
+//
+// `event_id` is the decimal Snowflake id. `public_code` (the bare canonical user
+// code) and `display_name` identify the message's sender, or the member who
+// joined or left. `text` is set for messages only.
+type TimelineEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EventId       string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	Kind          TimelineEvent_Kind     `protobuf:"varint,2,opt,name=kind,proto3,enum=common.TimelineEvent_Kind" json:"kind,omitempty"`
+	PublicCode    string                 `protobuf:"bytes,3,opt,name=public_code,json=publicCode,proto3" json:"public_code,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,4,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Text          string                 `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
+	Timestamp     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TimelineEvent) Reset() {
+	*x = TimelineEvent{}
+	mi := &file_common_common_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TimelineEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TimelineEvent) ProtoMessage() {}
+
+func (x *TimelineEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_common_common_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TimelineEvent.ProtoReflect.Descriptor instead.
+func (*TimelineEvent) Descriptor() ([]byte, []int) {
+	return file_common_common_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *TimelineEvent) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *TimelineEvent) GetKind() TimelineEvent_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return TimelineEvent_KIND_UNSPECIFIED
+}
+
+func (x *TimelineEvent) GetPublicCode() string {
+	if x != nil {
+		return x.PublicCode
+	}
+	return ""
+}
+
+func (x *TimelineEvent) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *TimelineEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *TimelineEvent) GetTimestamp() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Timestamp
+	}
+	return nil
+}
+
+// RecentRoomEvents is the newest part of a room's timeline, newest first.
+//
+// An empty `events` means that the room has no events. A sender that could not
+// obtain the events leaves the whole message unset. `has_more` reports whether
+// the timeline holds an event older than the last one listed.
+type RecentRoomEvents struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Events        []*TimelineEvent       `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	HasMore       bool                   `protobuf:"varint,2,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecentRoomEvents) Reset() {
+	*x = RecentRoomEvents{}
+	mi := &file_common_common_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecentRoomEvents) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecentRoomEvents) ProtoMessage() {}
+
+func (x *RecentRoomEvents) ProtoReflect() protoreflect.Message {
+	mi := &file_common_common_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecentRoomEvents.ProtoReflect.Descriptor instead.
+func (*RecentRoomEvents) Descriptor() ([]byte, []int) {
+	return file_common_common_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *RecentRoomEvents) GetEvents() []*TimelineEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+func (x *RecentRoomEvents) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
 var File_common_common_proto protoreflect.FileDescriptor
 
 const file_common_common_proto_rawDesc = "" +
 	"\n" +
-	"\x13common/common.proto\x12\x06common\"S\n" +
+	"\x13common/common.proto\x12\x06common\x1a\x1fgoogle/protobuf/timestamp.proto\"S\n" +
 	"\vErrorDetail\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\x05R\x04code\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x18\n" +
@@ -438,7 +640,23 @@ const file_common_common_proto_rawDesc = "" +
 	"\x04room\x18\x01 \x01(\v2\x0f.common.RoomRefR\x04room\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x121\n" +
 	"\x15joined_at_unix_millis\x18\x03 \x01(\x03R\x12joinedAtUnixMillis\x12)\n" +
-	"\x10metadata_version\x18\x04 \x01(\x03R\x0fmetadataVersionB1Z/github.com/oklahomer/blabby/gen/common;commonpbb\x06proto3"
+	"\x10metadata_version\x18\x04 \x01(\x03R\x0fmetadataVersion\"\xca\x02\n" +
+	"\rTimelineEvent\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12.\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x1a.common.TimelineEvent.KindR\x04kind\x12\x1f\n" +
+	"\vpublic_code\x18\x03 \x01(\tR\n" +
+	"publicCode\x12!\n" +
+	"\fdisplay_name\x18\x04 \x01(\tR\vdisplayName\x12\x12\n" +
+	"\x04text\x18\x05 \x01(\tR\x04text\x128\n" +
+	"\ttimestamp\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\\\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\x10\n" +
+	"\fKIND_MESSAGE\x10\x01\x12\x16\n" +
+	"\x12KIND_MEMBER_JOINED\x10\x02\x12\x14\n" +
+	"\x10KIND_MEMBER_LEFT\x10\x03\"\\\n" +
+	"\x10RecentRoomEvents\x12-\n" +
+	"\x06events\x18\x01 \x03(\v2\x15.common.TimelineEventR\x06events\x12\x19\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMoreB1Z/github.com/oklahomer/blabby/gen/common;commonpbb\x06proto3"
 
 var (
 	file_common_common_proto_rawDescOnce sync.Once
@@ -452,22 +670,30 @@ func file_common_common_proto_rawDescGZIP() []byte {
 	return file_common_common_proto_rawDescData
 }
 
-var file_common_common_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_common_common_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_common_common_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_common_common_proto_goTypes = []any{
-	(*ErrorDetail)(nil),   // 0: common.ErrorDetail
-	(*UserRef)(nil),       // 1: common.UserRef
-	(*RoomRef)(nil),       // 2: common.RoomRef
-	(*MembershipRef)(nil), // 3: common.MembershipRef
-	(*JoinedRoomRef)(nil), // 4: common.JoinedRoomRef
+	(TimelineEvent_Kind)(0),       // 0: common.TimelineEvent.Kind
+	(*ErrorDetail)(nil),           // 1: common.ErrorDetail
+	(*UserRef)(nil),               // 2: common.UserRef
+	(*RoomRef)(nil),               // 3: common.RoomRef
+	(*MembershipRef)(nil),         // 4: common.MembershipRef
+	(*JoinedRoomRef)(nil),         // 5: common.JoinedRoomRef
+	(*TimelineEvent)(nil),         // 6: common.TimelineEvent
+	(*RecentRoomEvents)(nil),      // 7: common.RecentRoomEvents
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_common_common_proto_depIdxs = []int32{
-	1, // 0: common.MembershipRef.user:type_name -> common.UserRef
-	2, // 1: common.JoinedRoomRef.room:type_name -> common.RoomRef
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	2, // 0: common.MembershipRef.user:type_name -> common.UserRef
+	3, // 1: common.JoinedRoomRef.room:type_name -> common.RoomRef
+	0, // 2: common.TimelineEvent.kind:type_name -> common.TimelineEvent.Kind
+	8, // 3: common.TimelineEvent.timestamp:type_name -> google.protobuf.Timestamp
+	6, // 4: common.RecentRoomEvents.events:type_name -> common.TimelineEvent
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_common_common_proto_init() }
@@ -480,13 +706,14 @@ func file_common_common_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_common_common_proto_rawDesc), len(file_common_common_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   5,
+			NumEnums:      1,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_common_common_proto_goTypes,
 		DependencyIndexes: file_common_common_proto_depIdxs,
+		EnumInfos:         file_common_common_proto_enumTypes,
 		MessageInfos:      file_common_common_proto_msgTypes,
 	}.Build()
 	File_common_common_proto = out.File

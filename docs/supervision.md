@@ -34,10 +34,10 @@ read/write pump goroutines recover their own panics and report them back as
 ordinary messages, keeping goroutine failure and actor failure in one
 lifecycle.
 
-## Parent supervision: two children, two policies
+## Parent supervision: three children, two policies
 
 Proto.Actor resolves a child's supervisor from its parent's props
-(`actor.WithSupervisor`), and blabby's two grain children show opposite
+(`actor.WithSupervisor`), and blabby's grain children show opposite
 policies chosen from the same question: *what would a restart mean here?*
 
 The Room grain's fan-out worker **restarts, with an unlimited budget**
@@ -47,6 +47,12 @@ with the remaining mailbox, losing only the job that panicked. The unlimited
 budget is the subtle part: a capped strategy would eventually stop the
 worker, leaving the grain's dispatcher holding a dead PID and silently
 discarding every later fan-out for the rest of the activation.
+
+The User grain's recent-events worker follows the same policy for the same
+reason (`internal/grain/user/supervision.go`). It fetches a joined room's
+recent events and sends them to one newly registered connection. Each job
+covers one room, so a panic costs that connection one room's recent events,
+and a client that has none for the room yet reads its history over HTTP.
 
 The Maintenance grain's sweep worker **stops on any failure**
 (`internal/grain/maintenance/maintenance.go`, `stopWorkerSupervisor`). The

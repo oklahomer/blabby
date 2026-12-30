@@ -651,3 +651,14 @@ func TestRoomMux_EmptyIDSegmentNeverReachesHandler(t *testing.T) {
 		}
 	}
 }
+
+func TestHandleRoomMembershipPut_BodyIsSuccessOnly(t *testing.T) {
+	g := gatewayWithFake(&fakeUserGrainCaller{joinResp: &userpb.JoinRoomResponse{}})
+	rec := servePath(t, g, http.MethodPut, "PUT /rooms/{id}/membership", "/rooms/RG000000004/membership", "", "", "1")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+	}
+	if got, want := strings.TrimSpace(rec.Body.String()), `{"success":true}`; got != want {
+		t.Errorf("body: got %s, want %s", got, want)
+	}
+}

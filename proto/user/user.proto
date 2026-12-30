@@ -137,6 +137,16 @@ message NotifyRoomEventRequest {
 // as ForwardMessageResponse — best-effort fan-out, no business failure.
 message NotifyRoomEventResponse {}
 
+// RecentEventsDelivery carries one joined room's recent events from the User grain
+// to a connection. A registration sends it to the registering connection only; a join
+// sends it to every connection of the user. It is an actor message, not an RPC.
+// `room` carries the reference metadata from which the connection renders the
+// public R… code.
+message RecentEventsDelivery {
+  common.RoomRef room = 1;
+  common.RecentRoomEvents recent = 2;
+}
+
 // --- Queries ---
 
 // GetJoinedRoomsRequest queries which rooms the user has joined.

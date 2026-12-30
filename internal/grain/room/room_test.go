@@ -437,12 +437,9 @@ func TestGrain_PostMessage(t *testing.T) {
 				t.Errorf("forwardCalls[%d]: got %+v, want sender={alice Alice} text=hello ts=%v", i, c, respTime)
 			}
 		}
-		if got := g.RecentMessageCount(); got != 1 {
-			t.Errorf("RecentMessageCount: got %d, want 1", got)
-		}
 	})
 
-	t.Run("two posts assign monotonically increasing timestamps and persist in buffer", func(t *testing.T) {
+	t.Run("two posts assign monotonically increasing timestamps", func(t *testing.T) {
 		g, _, _ := newGrain(t)
 		mustJoin(t, g, "1")
 
@@ -453,9 +450,6 @@ func TestGrain_PostMessage(t *testing.T) {
 		ts2 := resp2.GetTimestamp().AsTime()
 		if !ts2.After(ts1) {
 			t.Errorf("expected ts2 > ts1, got ts1=%v ts2=%v", ts1, ts2)
-		}
-		if got := g.RecentMessageCount(); got != 2 {
-			t.Errorf("RecentMessageCount: got %d, want 2", got)
 		}
 	})
 
@@ -471,9 +465,6 @@ func TestGrain_PostMessage(t *testing.T) {
 		assertErrResponse(t, resp.GetError(), 4001, "INVALID_REQUEST")
 		if len(notifier.forwardCalls) != 0 {
 			t.Errorf("forwardCalls: got %d, want 0", len(notifier.forwardCalls))
-		}
-		if g.RecentMessageCount() != 0 {
-			t.Errorf("RecentMessageCount: got %d, want 0", g.RecentMessageCount())
 		}
 	})
 
@@ -553,9 +544,6 @@ func TestGrain_PostMessage(t *testing.T) {
 		assertErrResponse(t, resp.GetError(), 2001, "ROOM_NOT_MEMBER")
 		if len(notifier.forwardCalls) != 0 {
 			t.Errorf("forwardCalls: got %d, want 0", len(notifier.forwardCalls))
-		}
-		if g.RecentMessageCount() != 0 {
-			t.Errorf("RecentMessageCount: got %d, want 0", g.RecentMessageCount())
 		}
 	})
 }

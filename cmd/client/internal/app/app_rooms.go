@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"slices"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -30,6 +31,11 @@ func (m Model) updateRooms(msg tea.Msg) (Model, tea.Cmd, bool) {
 			ids[i] = room.ID
 			m.nameForID[room.ID] = room.Name
 		}
+		// The list can change through another device, so the cursor follows its
+		// room rather than its row.
+		if row := slices.Index(ids, m.roomsState.ActiveID()); row >= 0 {
+			m.roomsState.Cursor = row
+		}
 		m.roomsState.JoinedIDs = ids
 		m.roomsState.NameForID = m.nameForID
 		m.roomsState.Loading = false
@@ -38,6 +44,14 @@ func (m Model) updateRooms(msg tea.Msg) (Model, tea.Cmd, bool) {
 		// disarm it so the confirm banner cannot name a stale room.
 		m.roomsState.PendingLeaveID = ""
 		m.roomsState = m.roomsState.ClampCursor()
+		// The answer to a repeated request is final: it starts with no expected
+		// changes, so a server that disagrees is not asked in a loop.
+		outdated := m.roomList.contradictedBy(ids)
+		m.roomList = roomListLoad{}
+		if outdated {
+			next, cmd := m.loadRoomList()
+			return next, cmd, true
+		}
 		return m, nil, true
 
 	case api.JoinedRoomsLoadFailed:
@@ -48,6 +62,7 @@ func (m Model) updateRooms(msg tea.Msg) (Model, tea.Cmd, bool) {
 			next, cmd := m.handleSessionExpiry()
 			return next, cmd, true
 		}
+		m.roomList = roomListLoad{}
 		m.roomsState.Loading = false
 		m.roomsState.LoadError = api.Humanise(v.Status, v.Message)
 		return m, nil, true
@@ -65,13 +80,12 @@ func (m Model) updateRooms(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.modal = nil
 		// Reload from the server so the Rooms pane reflects the
 		// authoritative membership (the modal's optimistic-add does not
-		// own this state), and backfill the newly active room's timeline.
-		var joinedBackfill tea.Cmd
-		m, joinedBackfill = m.beginBackfill(v.RoomID)
-		return m, tea.Batch(
-			api.LoadJoinedRoomsCmd(m.httpClient, m.server.String(), m.token, m.sessionGeneration, api.DefaultRoomCallTimeout),
-			joinedBackfill,
-		), true
+		// own this state). The room's recent events arrive over the
+		// WebSocket; if they are not here yet, fetch the newest page.
+		var listCmd, backfillCmd tea.Cmd
+		m, listCmd = m.syncRoomList(v.RoomID, true)
+		m, backfillCmd = m.beginBackfill(v.RoomID)
+		return m, tea.Batch(listCmd, backfillCmd), true
 
 	case roomsearch.CreateRoomRequested:
 		if !m.hasLiveSession() {
@@ -106,12 +120,10 @@ func (m Model) updateRooms(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.roomsState.NameForID = m.nameForID
 		m = m.activateRoom(v.Room.ID, v.Room.Name)
 		m.modal = nil
-		var createdBackfill tea.Cmd
-		m, createdBackfill = m.beginBackfill(v.Room.ID)
-		return m, tea.Batch(
-			api.LoadJoinedRoomsCmd(m.httpClient, m.server.String(), m.token, m.sessionGeneration, api.DefaultRoomCallTimeout),
-			createdBackfill,
-		), true
+		var listCmd, backfillCmd tea.Cmd
+		m, listCmd = m.syncRoomList(v.Room.ID, true)
+		m, backfillCmd = m.beginBackfill(v.Room.ID)
+		return m, tea.Batch(listCmd, backfillCmd), true
 
 	case api.RoomCreateFailed:
 		if !m.liveRoomResult(v.Generation) {
@@ -132,15 +144,10 @@ func (m Model) updateRooms(msg tea.Msg) (Model, tea.Cmd, bool) {
 		if !m.liveRoomResult(v.Generation) {
 			return m, nil, true
 		}
-		if m.activeRoomID == v.RoomID {
-			// The active room is gone from the user's set; the Main pane
-			// returns to its no-room placeholder.
-			m.activeRoomID = ""
-			m.mainviewState.RoomLabel = ""
-			m.mainError = ""
-		}
+		m = m.closeRoom(v.RoomID)
 		m.roomsState.ActionError = ""
-		return m, api.LoadJoinedRoomsCmd(m.httpClient, m.server.String(), m.token, m.sessionGeneration, api.DefaultRoomCallTimeout), true
+		next, cmd := m.syncRoomList(v.RoomID, false)
+		return next, cmd, true
 
 	case api.RoomLeaveFailed:
 		if !m.liveRoomResult(v.Generation) {

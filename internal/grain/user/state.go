@@ -81,6 +81,12 @@ func (s *userState) joinRoom(ref domain.RoomRef) {
 	s.joinedRooms[ref.ID()] = ref
 }
 
+// hasJoined reports whether roomID is in the joined set.
+func (s *userState) hasJoined(roomID id.RoomID) bool {
+	_, ok := s.joinedRooms[roomID]
+	return ok
+}
+
 // leaveRoom drops roomID from the joined set. No-op if absent.
 func (s *userState) leaveRoom(roomID id.RoomID) {
 	delete(s.joinedRooms, roomID)

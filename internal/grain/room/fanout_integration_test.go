@@ -2,6 +2,7 @@ package room_test
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -33,6 +34,8 @@ type fanoutProbe struct {
 	mu       sync.Mutex
 	notifies []*userpb.NotifyRoomEventRequest
 	forwards []*userpb.ForwardMessageRequest
+	recents  []*userpb.RecentEventsDelivery
+	kinds    []string // every message above, in arrival order
 }
 
 func (p *fanoutProbe) Receive(ctx actor.Context) {
@@ -40,10 +43,17 @@ func (p *fanoutProbe) Receive(ctx actor.Context) {
 	case *userpb.NotifyRoomEventRequest:
 		p.mu.Lock()
 		p.notifies = append(p.notifies, msg)
+		p.kinds = append(p.kinds, "notify")
 		p.mu.Unlock()
 	case *userpb.ForwardMessageRequest:
 		p.mu.Lock()
 		p.forwards = append(p.forwards, msg)
+		p.kinds = append(p.kinds, "forward")
+		p.mu.Unlock()
+	case *userpb.RecentEventsDelivery:
+		p.mu.Lock()
+		p.recents = append(p.recents, msg)
+		p.kinds = append(p.kinds, "recent")
 		p.mu.Unlock()
 	}
 }
@@ -64,6 +74,109 @@ func (p *fanoutProbe) firstForward() (*userpb.ForwardMessageRequest, bool) {
 		return nil, false
 	}
 	return p.forwards[0], true
+}
+
+func (p *fanoutProbe) recentDeliveries() []*userpb.RecentEventsDelivery {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.recents)
+}
+
+func (p *fanoutProbe) arrivals() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.kinds)
+}
+
+// recentEventsCluster starts a cluster with both real grain kinds and returns the
+// client of user 1's grain with a function that registers another connection.
+func recentEventsCluster(t *testing.T, roomID string) (*userpb.UserGrainGrainClient, func() *fanoutProbe) {
+	t.Helper()
+	const userID = "1"
+	journal := &fakeJournal{}
+	c := clustertest.Start(t, user.NewKind(stubDirectory{name: "Alice"}), room.NewKind(
+		seededLoader(activeRoomRef(t, roomID)),
+		room.WithMembership(journal), room.WithMessages(journal), room.WithRecentEvents(journal),
+	))
+	uc := userpb.GetUserGrainGrainClient(c, userID)
+	return uc, func() *fanoutProbe {
+		t.Helper()
+		probe := &fanoutProbe{}
+		pid := c.ActorSystem.Root.Spawn(actor.PropsFromProducer(func() actor.Actor { return probe }))
+		resp, err := uc.RegisterConnection(&userpb.RegisterConnectionRequest{RequesterPid: &userpb.PID{Address: pid.Address, Id: pid.Id}})
+		if err != nil || resp.GetError() != nil {
+			t.Fatalf("RegisterConnection: err=%v resp_error=%+v", err, resp.GetError())
+		}
+		return probe
+	}
+}
+
+func mustJoinThrough(t *testing.T, uc *userpb.UserGrainGrainClient, roomID string) {
+	t.Helper()
+	resp, err := uc.JoinRoom(&userpb.JoinRoomRequest{RoomId: roomID})
+	if err != nil || resp.GetError() != nil {
+		t.Fatalf("JoinRoom: err=%v resp_error=%+v", err, resp.GetError())
+	}
+}
+
+// TestRecentEvents_FollowJoinOnEveryConnection covers the order on which a client
+// relies: the user's own join, then the recent events, then live messages.
+func TestRecentEvents_FollowJoinOnEveryConnection(t *testing.T) {
+	const roomID = "4"
+	uc, register := recentEventsCluster(t, roomID)
+	probes := map[string]*fanoutProbe{"first": register(), "second": register()}
+
+	mustJoinThrough(t, uc, roomID)
+	if _, err := uc.SendMessage(&userpb.SendMessageRequest{RoomId: roomID, Text: "live"}); err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+
+	for name, probe := range probes {
+		waitFor(t, "live message on the "+name+" connection", func() bool { _, ok := probe.firstForward(); return ok })
+		if got, want := probe.arrivals(), []string{"notify", "recent", "forward"}; !slices.Equal(got, want) {
+			t.Errorf("%s connection received %v, want %v", name, got, want)
+		}
+		// The live message can be posted before the recent events are read, and is
+		// then part of them too.
+		if got := eventIDs(probe.recentDeliveries()[0].GetRecent()); !slices.Contains(got, "1") {
+			t.Errorf("%s connection's recent events: got %v, want them to contain the user's own join", name, got)
+		}
+	}
+}
+
+// TestRecentEvents_ConnectReachesOnlyTheRegisteringConnection covers the path between
+// the two real grains: a second connection of a user receives the joined room's
+// recent events, and the first one, which holds them already, receives none.
+func TestRecentEvents_ConnectReachesOnlyTheRegisteringConnection(t *testing.T) {
+	const roomID = "4"
+	uc, register := recentEventsCluster(t, roomID)
+
+	first := register()
+	mustJoinThrough(t, uc, roomID)
+	waitFor(t, "recent events delivered to the first connection", func() bool { return len(first.recentDeliveries()) == 1 })
+	if _, err := uc.SendMessage(&userpb.SendMessageRequest{RoomId: roomID, Text: "hello"}); err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+
+	second := register()
+	waitFor(t, "recent events delivered to the second connection", func() bool { return len(second.recentDeliveries()) == 1 })
+	if got := eventIDs(second.recentDeliveries()[0].GetRecent()); !slices.Equal(got, []string{"2", "1"}) {
+		t.Errorf("second connection's recent events: got %v, want [2 1]", got)
+	}
+
+	if _, err := uc.SendMessage(&userpb.SendMessageRequest{RoomId: roomID, Text: "live"}); err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	for name, probe := range map[string]*fanoutProbe{"first": first, "second": second} {
+		waitFor(t, "live message on the "+name+" connection", func() bool {
+			probe.mu.Lock()
+			defer probe.mu.Unlock()
+			return slices.ContainsFunc(probe.forwards, func(m *userpb.ForwardMessageRequest) bool { return m.GetText() == "live" })
+		})
+	}
+	if got := first.recentDeliveries(); len(got) != 1 {
+		t.Errorf("first connection received %d recent-event deliveries, want only the one of the join", len(got))
+	}
 }
 
 // TestFanout_SelfEcho_NoDeadlock_AndDelivers brings up a real single-member

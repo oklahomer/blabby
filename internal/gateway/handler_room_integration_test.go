@@ -87,6 +87,9 @@ func (s *stubRoomGrain) SetMemberRole(*roompb.SetMemberRoleRequest, cluster.Grai
 func (s *stubRoomGrain) TransferOwnership(*roompb.TransferOwnershipRequest, cluster.GrainContext) (*roompb.TransferOwnershipResponse, error) {
 	return &roompb.TransferOwnershipResponse{}, nil
 }
+func (s *stubRoomGrain) GetRecentEvents(*roompb.GetRecentEventsRequest, cluster.GrainContext) (*roompb.GetRecentEventsResponse, error) {
+	return &roompb.GetRecentEventsResponse{Recent: &commonpb.RecentRoomEvents{}}, nil
+}
 
 // TestGateway_RoomEndpoints_Integration drives the join → joined →
 // send → leave → joined flow over HTTP through a real Gateway, real

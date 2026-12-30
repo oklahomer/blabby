@@ -40,6 +40,8 @@ type GrainDeps struct {
 	Membership room.MembershipStore
 	// Messages is the Room grain's durable message store.
 	Messages room.MessageStore
+	// RecentEvents loads a Room grain's recent events when they are first read.
+	RecentEvents room.RecentEventLoader
 	// JoinedRooms hydrates each User grain's joined-rooms cache on activation.
 	JoinedRooms user.JoinedRoomLoader
 	// Sweeper runs the pending-account GC for the singleton maintenance grain.
@@ -48,14 +50,18 @@ type GrainDeps struct {
 
 // Kinds returns the grain kinds blabby hosts: the User grain (which seeds each
 // activation's display name and hydrates its joined rooms), the Room grain (which
-// hydrates its RoomRef and member set), and the singleton maintenance grain (which
-// runs periodic system jobs such as the pending-account sweep). Separated from
-// Build so a test can assert the registered kinds without standing up an actor
-// system.
+// hydrates its RoomRef and member set, and loads its recent events on demand), and
+// the singleton maintenance grain (which runs periodic system jobs such as the
+// pending-account sweep). Separated from Build so a test can assert the registered
+// kinds without standing up an actor system.
 func Kinds(deps GrainDeps) []*cluster.Kind {
 	return []*cluster.Kind{
 		user.NewKind(deps.Directory, user.WithJoinedRooms(deps.JoinedRooms)),
-		room.NewKind(deps.RoomLoader, room.WithMembership(deps.Membership), room.WithMessages(deps.Messages)),
+		room.NewKind(deps.RoomLoader,
+			room.WithMembership(deps.Membership),
+			room.WithMessages(deps.Messages),
+			room.WithRecentEvents(deps.RecentEvents),
+		),
 		maintenance.NewKind(deps.Sweeper),
 	}
 }
@@ -105,15 +111,7 @@ func Build(cc Config, tel Telemetry, kinds ...*cluster.Kind) *cluster.Cluster {
 	}
 	system := actor.NewActorSystemWithConfig(sysCfg)
 
-	// Honor an explicitly supplied advertised host whenever one is set, not only
-	// in multi-node mode: a single-node config that opts into a fixed advertised
-	// address still gets it. Multi-node always sets it (validation requires it);
-	// single-node usually leaves it empty and lets the listener auto-derive.
-	var remoteOpts []remote.ConfigOption
-	if cc.advertisedHost != "" {
-		remoteOpts = append(remoteOpts, remote.WithAdvertisedHost(cc.advertisedHost))
-	}
-	remoteCfg := remote.Configure(cc.bindHost, cc.bindPort, remoteOpts...)
+	remoteCfg := remoteConfig(cc)
 
 	var provider cluster.ClusterProvider
 	if cc.MultiNode() {
@@ -131,6 +129,26 @@ func Build(cc Config, tel Telemetry, kinds ...*cluster.Kind) *cluster.Cluster {
 		cluster.WithKinds(kinds...),
 	)
 	return cluster.New(system, cfg)
+}
+
+// remoteBatchSize is the number of queued messages that the remote packs into one
+// gRPC message. The remote counts messages, not bytes, and a batch above gRPC's
+// 4 MiB receive limit cuts the stream that all actors on the two nodes share. A
+// room's recent events (ADR-008) are the largest message, at about 135 KiB, so 16
+// of them stay near half the limit.
+const remoteBatchSize = 16
+
+// remoteConfig configures the transport between nodes.
+func remoteConfig(cc Config) *remote.Config {
+	opts := []remote.ConfigOption{remote.WithEndpointWriterBatchSize(remoteBatchSize)}
+	// Honor an explicitly supplied advertised host whenever one is set, not only
+	// in multi-node mode: a single-node config that opts into a fixed advertised
+	// address still gets it. Multi-node always sets it (validation requires it);
+	// single-node usually leaves it empty and lets the listener auto-derive.
+	if cc.advertisedHost != "" {
+		opts = append(opts, remote.WithAdvertisedHost(cc.advertisedHost))
+	}
+	return remote.Configure(cc.bindHost, cc.bindPort, opts...)
 }
 
 // protoActorLogger routes proto.actor's internal logger through the process JSON

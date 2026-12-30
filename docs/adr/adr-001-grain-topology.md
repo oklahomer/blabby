@@ -1,7 +1,7 @@
 # ADR-001: Grain topology — why User and Room are grains, UserConnection is a regular actor
 
 - **Status:** Accepted
-- **Date:** 2026-06-13
+- **Date:** 2026-12-29
 - **Related:** [ADR-007](adr-007-database-authoritative-persistence.md), [ADR-010](adr-010-eventual-consistency-model.md), [ADR-012](adr-012-watch-based-connection-lifecycle.md), [ADR-016](adr-016-gateway-backend-tier-separation.md), [ADR-017](adr-017-supervision-strategy.md)
 
 ## Context
@@ -23,8 +23,8 @@ The system has three stateful components to place:
 
 1. A **chat user**: addressed by user ID, owns the set of active connections
    and the set of joined rooms, must be reachable from any node.
-2. A **chat room**: addressed by room ID, owns the member set and a recent
-   message buffer, must be reachable from any node.
+2. A **chat room**: addressed by room ID, owns the member set and the
+   room's recent events, must be reachable from any node.
 3. A **connection**: one live WebSocket. It exists because a socket was
    accepted, and it is meaningless without that socket.
 
@@ -44,7 +44,7 @@ WebSocket upgrade.**
   (`internal/grain/user/state.go`) and acts as the user's single agent in the
   cluster.
 - The `Room` grain (`internal/grain/room/room.go`) is keyed by room ID. It
-  owns the member set and the bounded recent-message buffer
+  owns the member set and a bounded window of recent timeline events
   (`internal/grain/room/state.go`).
 - The `UserConnection` actor (`internal/actor/connection/connection.go`) is
   spawned by the gateway's WebSocket handler, one per upgraded socket
@@ -56,8 +56,9 @@ WebSocket upgrade.**
 Grain activations rebuild on demand: when a grain passivates on its receive
 timeout or its host node leaves, the next message addressed to it produces a
 fresh activation. That activation hydrates its durable state from the store
-([ADR-007](adr-007-database-authoritative-persistence.md)) — membership and
-history come back — while transient state that is not persisted, such as live
+([ADR-007](adr-007-database-authoritative-persistence.md)) — membership and a
+room's most recent events come back, while older history stays in the store —
+and transient state that is not persisted, such as live
 connection registrations, re-establishes as traffic resumes.
 
 ## Consequences

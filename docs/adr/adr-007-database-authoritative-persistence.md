@@ -1,7 +1,7 @@
 # ADR-007: Database-authoritative persistence — normalized entities plus an append-only event journal
 
 - **Status:** Accepted
-- **Date:** 2026-12-29
+- **Date:** 2026-12-30
 - **Related:** [ADR-008](adr-008-no-redis.md), [ADR-010](adr-010-eventual-consistency-model.md), [ADR-014](adr-014-domain-identifier-types-and-boundary-parsing.md), [ADR-019](adr-019-snowflake-ids-and-worker-lease-fencing.md), [ADR-020](adr-020-pgroonga-search-stack.md)
 
 ## Context
@@ -34,10 +34,12 @@ Concretely (the schema is `internal/persistence/schema.sql`):
   truth for accounts (`service_user`), rooms (`room`), current membership
   (`room_membership`), and the timeline (`event`). A grain seeds its hot state from
   the store when it activates — the Room grain fills its reference metadata via
-  `RoomLoader` and its member cache via `MembershipStore.LoadMembers`
-  (`internal/grain/room/`). The grain then handles its own commands and queries
-  from memory and reflects its own writes, so membership and history **survive
-  reactivation**. The store is the record of truth; the grain is a working copy
+  `RoomLoader` and its member cache via `MembershipStore.LoadMembers`. It loads its
+  recent events via `RecentEventLoader` when they are first requested
+  (`internal/grain/room/`). The grain then handles its
+  own commands and queries from memory and reflects its own writes, so membership and
+  recent events **survive reactivation**. Older history stays in the `event` table and
+  is read from there ([ADR-008](adr-008-no-redis.md)). The store is the record of truth; the grain is a working copy
   rebuilt from it, not a second independent writer ([ADR-008](adr-008-no-redis.md),
   [ADR-010](adr-010-eventual-consistency-model.md)).
 - **One writer per room at a time.** The gateway writes a room's first rows:

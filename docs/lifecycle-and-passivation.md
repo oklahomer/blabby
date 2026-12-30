@@ -72,7 +72,7 @@ Each kind picks its own timeout, and the values are policy, not folklore:
 
 | Grain | Timeout | Why |
 |---|---|---|
-| Room | 5 min (`internal/grain/room/room.go`) | holds the recent-message buffer; staying warm is worth more memory |
+| Room | 5 min (`internal/grain/room/room.go`) | holds the recent-event buffer; staying warm is worth more memory |
 | User | 2 min (`internal/grain/user/user.go`) | no history to keep; cheap to rebuild from the database |
 | Maintenance | never (`internal/grain/maintenance/maintenance.go`) | one fixed system identity; must not die mid-sweep |
 
@@ -99,8 +99,11 @@ frame, through the write pump.
 - Kill a connected client (`ctrl+c` in its terminal) and watch the backend
   log `grain.connection.terminated` as the User grain's watch evicts the
   dead PID, no deregistration traffic anywhere.
-- Stay idle and watch `grain.passivated` arrive on each kind's clock: the
-  User grain two minutes after its last message, the Room grain five.
-- Then send a message to the same room and watch `grain.activated` fire
-  again for both identities: same identity, fresh activation, state
-  rehydrated from PostgreSQL.
+- Leave a client connected but idle. Two minutes after its last message the
+  User grain logs `grain.passivated`, and `grain.activated` follows at once,
+  because the connection registers again. The registration asks the Room
+  grain of every joined room for its recent events, so those stay active.
+- Quit every client and watch `grain.passivated` arrive on each kind's
+  clock: the User grain after two minutes, the Room grain after five.
+- Then connect again and watch `grain.activated` fire for both identities:
+  same identity, fresh activation, state rehydrated from PostgreSQL.

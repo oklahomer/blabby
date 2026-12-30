@@ -542,6 +542,107 @@ func (x *TransferOwnershipResponse) GetError() *common.ErrorDetail {
 	return nil
 }
 
+// GetRecentEventsRequest asks for the room's recent events on behalf of the
+// member `user_id`.
+type GetRecentEventsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetRecentEventsRequest) Reset() {
+	*x = GetRecentEventsRequest{}
+	mi := &file_room_room_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRecentEventsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRecentEventsRequest) ProtoMessage() {}
+
+func (x *GetRecentEventsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_room_room_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRecentEventsRequest.ProtoReflect.Descriptor instead.
+func (*GetRecentEventsRequest) Descriptor() ([]byte, []int) {
+	return file_room_room_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *GetRecentEventsRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// GetRecentEventsResponse carries the room's recent events. A nil error indicates
+// success, and `recent` is then always set. A populated error indicates failure.
+// See ADR-013.
+type GetRecentEventsResponse struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Error         *common.ErrorDetail      `protobuf:"bytes,1,opt,name=error,proto3" json:"error,omitempty"`
+	Recent        *common.RecentRoomEvents `protobuf:"bytes,2,opt,name=recent,proto3" json:"recent,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetRecentEventsResponse) Reset() {
+	*x = GetRecentEventsResponse{}
+	mi := &file_room_room_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRecentEventsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRecentEventsResponse) ProtoMessage() {}
+
+func (x *GetRecentEventsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_room_room_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRecentEventsResponse.ProtoReflect.Descriptor instead.
+func (*GetRecentEventsResponse) Descriptor() ([]byte, []int) {
+	return file_room_room_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetRecentEventsResponse) GetError() *common.ErrorDetail {
+	if x != nil {
+		return x.Error
+	}
+	return nil
+}
+
+func (x *GetRecentEventsResponse) GetRecent() *common.RecentRoomEvents {
+	if x != nil {
+		return x.Recent
+	}
+	return nil
+}
+
 var File_room_room_proto protoreflect.FileDescriptor
 
 const file_room_room_proto_rawDesc = "" +
@@ -572,13 +673,19 @@ const file_room_room_proto_rawDesc = "" +
 	"\x05actor\x18\x01 \x01(\v2\x0f.common.UserRefR\x05actor\x12)\n" +
 	"\x11new_owner_user_id\x18\x02 \x01(\tR\x0enewOwnerUserId\"F\n" +
 	"\x19TransferOwnershipResponse\x12)\n" +
-	"\x05error\x18\x01 \x01(\v2\x13.common.ErrorDetailR\x05error2\xd0\x02\n" +
+	"\x05error\x18\x01 \x01(\v2\x13.common.ErrorDetailR\x05error\"1\n" +
+	"\x16GetRecentEventsRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"v\n" +
+	"\x17GetRecentEventsResponse\x12)\n" +
+	"\x05error\x18\x01 \x01(\v2\x13.common.ErrorDetailR\x05error\x120\n" +
+	"\x06recent\x18\x02 \x01(\v2\x18.common.RecentRoomEventsR\x06recent2\xa0\x03\n" +
 	"\tRoomGrain\x12-\n" +
 	"\x04Join\x12\x11.room.JoinRequest\x1a\x12.room.JoinResponse\x120\n" +
 	"\x05Leave\x12\x12.room.LeaveRequest\x1a\x13.room.LeaveResponse\x12B\n" +
 	"\vPostMessage\x12\x18.room.PostMessageRequest\x1a\x19.room.PostMessageResponse\x12H\n" +
 	"\rSetMemberRole\x12\x1a.room.SetMemberRoleRequest\x1a\x1b.room.SetMemberRoleResponse\x12T\n" +
-	"\x11TransferOwnership\x12\x1e.room.TransferOwnershipRequest\x1a\x1f.room.TransferOwnershipResponseB-Z+github.com/oklahomer/blabby/gen/room;roompbb\x06proto3"
+	"\x11TransferOwnership\x12\x1e.room.TransferOwnershipRequest\x1a\x1f.room.TransferOwnershipResponse\x12N\n" +
+	"\x0fGetRecentEvents\x12\x1c.room.GetRecentEventsRequest\x1a\x1d.room.GetRecentEventsResponseB-Z+github.com/oklahomer/blabby/gen/room;roompbb\x06proto3"
 
 var (
 	file_room_room_proto_rawDescOnce sync.Once
@@ -592,7 +699,7 @@ func file_room_room_proto_rawDescGZIP() []byte {
 	return file_room_room_proto_rawDescData
 }
 
-var file_room_room_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_room_room_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_room_room_proto_goTypes = []any{
 	(*JoinRequest)(nil),               // 0: room.JoinRequest
 	(*JoinResponse)(nil),              // 1: room.JoinResponse
@@ -604,38 +711,45 @@ var file_room_room_proto_goTypes = []any{
 	(*SetMemberRoleResponse)(nil),     // 7: room.SetMemberRoleResponse
 	(*TransferOwnershipRequest)(nil),  // 8: room.TransferOwnershipRequest
 	(*TransferOwnershipResponse)(nil), // 9: room.TransferOwnershipResponse
-	(*common.UserRef)(nil),            // 10: common.UserRef
-	(*common.ErrorDetail)(nil),        // 11: common.ErrorDetail
-	(*common.RoomRef)(nil),            // 12: common.RoomRef
-	(*timestamppb.Timestamp)(nil),     // 13: google.protobuf.Timestamp
+	(*GetRecentEventsRequest)(nil),    // 10: room.GetRecentEventsRequest
+	(*GetRecentEventsResponse)(nil),   // 11: room.GetRecentEventsResponse
+	(*common.UserRef)(nil),            // 12: common.UserRef
+	(*common.ErrorDetail)(nil),        // 13: common.ErrorDetail
+	(*common.RoomRef)(nil),            // 14: common.RoomRef
+	(*timestamppb.Timestamp)(nil),     // 15: google.protobuf.Timestamp
+	(*common.RecentRoomEvents)(nil),   // 16: common.RecentRoomEvents
 }
 var file_room_room_proto_depIdxs = []int32{
-	10, // 0: room.JoinRequest.user:type_name -> common.UserRef
-	11, // 1: room.JoinResponse.error:type_name -> common.ErrorDetail
-	12, // 2: room.JoinResponse.room:type_name -> common.RoomRef
-	11, // 3: room.LeaveResponse.error:type_name -> common.ErrorDetail
-	10, // 4: room.PostMessageRequest.user:type_name -> common.UserRef
-	13, // 5: room.PostMessageResponse.timestamp:type_name -> google.protobuf.Timestamp
-	11, // 6: room.PostMessageResponse.error:type_name -> common.ErrorDetail
-	10, // 7: room.SetMemberRoleRequest.actor:type_name -> common.UserRef
-	11, // 8: room.SetMemberRoleResponse.error:type_name -> common.ErrorDetail
-	10, // 9: room.TransferOwnershipRequest.actor:type_name -> common.UserRef
-	11, // 10: room.TransferOwnershipResponse.error:type_name -> common.ErrorDetail
-	0,  // 11: room.RoomGrain.Join:input_type -> room.JoinRequest
-	2,  // 12: room.RoomGrain.Leave:input_type -> room.LeaveRequest
-	4,  // 13: room.RoomGrain.PostMessage:input_type -> room.PostMessageRequest
-	6,  // 14: room.RoomGrain.SetMemberRole:input_type -> room.SetMemberRoleRequest
-	8,  // 15: room.RoomGrain.TransferOwnership:input_type -> room.TransferOwnershipRequest
-	1,  // 16: room.RoomGrain.Join:output_type -> room.JoinResponse
-	3,  // 17: room.RoomGrain.Leave:output_type -> room.LeaveResponse
-	5,  // 18: room.RoomGrain.PostMessage:output_type -> room.PostMessageResponse
-	7,  // 19: room.RoomGrain.SetMemberRole:output_type -> room.SetMemberRoleResponse
-	9,  // 20: room.RoomGrain.TransferOwnership:output_type -> room.TransferOwnershipResponse
-	16, // [16:21] is the sub-list for method output_type
-	11, // [11:16] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	12, // 0: room.JoinRequest.user:type_name -> common.UserRef
+	13, // 1: room.JoinResponse.error:type_name -> common.ErrorDetail
+	14, // 2: room.JoinResponse.room:type_name -> common.RoomRef
+	13, // 3: room.LeaveResponse.error:type_name -> common.ErrorDetail
+	12, // 4: room.PostMessageRequest.user:type_name -> common.UserRef
+	15, // 5: room.PostMessageResponse.timestamp:type_name -> google.protobuf.Timestamp
+	13, // 6: room.PostMessageResponse.error:type_name -> common.ErrorDetail
+	12, // 7: room.SetMemberRoleRequest.actor:type_name -> common.UserRef
+	13, // 8: room.SetMemberRoleResponse.error:type_name -> common.ErrorDetail
+	12, // 9: room.TransferOwnershipRequest.actor:type_name -> common.UserRef
+	13, // 10: room.TransferOwnershipResponse.error:type_name -> common.ErrorDetail
+	13, // 11: room.GetRecentEventsResponse.error:type_name -> common.ErrorDetail
+	16, // 12: room.GetRecentEventsResponse.recent:type_name -> common.RecentRoomEvents
+	0,  // 13: room.RoomGrain.Join:input_type -> room.JoinRequest
+	2,  // 14: room.RoomGrain.Leave:input_type -> room.LeaveRequest
+	4,  // 15: room.RoomGrain.PostMessage:input_type -> room.PostMessageRequest
+	6,  // 16: room.RoomGrain.SetMemberRole:input_type -> room.SetMemberRoleRequest
+	8,  // 17: room.RoomGrain.TransferOwnership:input_type -> room.TransferOwnershipRequest
+	10, // 18: room.RoomGrain.GetRecentEvents:input_type -> room.GetRecentEventsRequest
+	1,  // 19: room.RoomGrain.Join:output_type -> room.JoinResponse
+	3,  // 20: room.RoomGrain.Leave:output_type -> room.LeaveResponse
+	5,  // 21: room.RoomGrain.PostMessage:output_type -> room.PostMessageResponse
+	7,  // 22: room.RoomGrain.SetMemberRole:output_type -> room.SetMemberRoleResponse
+	9,  // 23: room.RoomGrain.TransferOwnership:output_type -> room.TransferOwnershipResponse
+	11, // 24: room.RoomGrain.GetRecentEvents:output_type -> room.GetRecentEventsResponse
+	19, // [19:25] is the sub-list for method output_type
+	13, // [13:19] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_room_room_proto_init() }
@@ -649,7 +763,7 @@ func file_room_room_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_room_room_proto_rawDesc), len(file_room_room_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

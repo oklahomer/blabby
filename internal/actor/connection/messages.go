@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/oklahomer/blabby/internal/errcode"
+	"github.com/oklahomer/blabby/internal/roomevents"
 )
 
 var errEmptyAuthToken = errors.New("auth token must not be empty")
@@ -108,6 +109,14 @@ type RoomLeft struct {
 	User    UserRef
 	EventID string
 	At      time.Time
+}
+
+// RecentEvents carries a joined room's recent timeline events, sent once per room
+// after this connection registers and when the user joins a room. The write pump encodes it as the
+// "recent_events" frame. An empty Page means that the room has no events.
+type RecentEvents struct {
+	RoomID string
+	Page   roomevents.Page
 }
 
 // ErrorResponse is the typed form of the generic "error" frame: an

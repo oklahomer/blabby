@@ -7,6 +7,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/oklahomer/blabby/internal/errcode"
+	"github.com/oklahomer/blabby/internal/roomevents"
 )
 
 type encodedFrame struct {
@@ -39,6 +40,8 @@ func encodeOutboundMessage(msg any) (encodedFrame, bool) {
 			data:        encodeMember("left", m.RoomID, m.User, m.EventID, timestampMillis(m.At)),
 			eventKind:   "event",
 		}, true
+	case *RecentEvents:
+		return encodedFrame{messageType: websocket.TextMessage, data: encodeRecentEvents(m.RoomID, m.Page), eventKind: "recent_events"}, true
 	case *ErrorResponse:
 		return encodedFrame{messageType: websocket.TextMessage, data: encodeError(m.Code, m.Message), eventKind: "error"}, true
 	case *AppPing:
@@ -110,4 +113,14 @@ func encodeMember(kind, roomID string, user UserRef, eventID string, timestampMs
 		"user":      map[string]any{"id": user.ID, "name": user.Name},
 		"timestamp": timestampMs,
 	})
+}
+
+// encodeRecentEvents renders the "recent_events" frame: the room and the same
+// events/next pair that the history endpoint returns.
+func encodeRecentEvents(roomID string, page roomevents.Page) []byte {
+	return mustMarshal(struct {
+		Type   string `json:"type"`
+		RoomID string `json:"room_id"`
+		roomevents.Page
+	}{Type: "recent_events", RoomID: roomID, Page: page})
 }

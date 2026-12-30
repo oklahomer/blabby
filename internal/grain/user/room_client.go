@@ -2,6 +2,7 @@ package user
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/asynkron/protoactor-go/cluster"
 
@@ -19,7 +20,14 @@ type roomClient interface {
 	PostMessage(roomID id.RoomID, req *roompb.PostMessageRequest) (*roompb.PostMessageResponse, error)
 	SetMemberRole(roomID id.RoomID, req *roompb.SetMemberRoleRequest) (*roompb.SetMemberRoleResponse, error)
 	TransferOwnership(roomID id.RoomID, req *roompb.TransferOwnershipRequest) (*roompb.TransferOwnershipResponse, error)
+	GetRecentEvents(roomID id.RoomID, req *roompb.GetRecentEventsRequest) (*roompb.GetRecentEventsResponse, error)
 }
+
+// recentEventsTimeout bounds one GetRecentEvents call. It is shorter than the
+// cluster's request timeout because the result is optional: a room that does not
+// answer in time must not hold up the user's commands, the room's deliveries to its
+// other members, or the rooms queued behind it.
+const recentEventsTimeout = 2 * time.Second
 
 // clusterRoomClient is the production roomClient; it routes calls to the
 // real Room grain via the generated grain client.
@@ -73,6 +81,14 @@ func (r *clusterRoomClient) TransferOwnership(roomID id.RoomID, req *roompb.Tran
 	resp, err := roompb.GetRoomGrainGrainClient(r.c, roomID.String()).TransferOwnership(req)
 	if err != nil {
 		return nil, fmt.Errorf("room grain TransferOwnership: %w", err)
+	}
+	return resp, nil
+}
+
+func (r *clusterRoomClient) GetRecentEvents(roomID id.RoomID, req *roompb.GetRecentEventsRequest) (*roompb.GetRecentEventsResponse, error) {
+	resp, err := roompb.GetRoomGrainGrainClient(r.c, roomID.String()).GetRecentEvents(req, cluster.WithTimeout(recentEventsTimeout))
+	if err != nil {
+		return nil, fmt.Errorf("room grain GetRecentEvents: %w", err)
 	}
 	return resp, nil
 }

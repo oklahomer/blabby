@@ -8,6 +8,7 @@ import (
 	commonpb "github.com/oklahomer/blabby/gen/common"
 	userpb "github.com/oklahomer/blabby/gen/user"
 	"github.com/oklahomer/blabby/internal/domain"
+	"github.com/oklahomer/blabby/internal/persistence"
 )
 
 // buildJoinedEvent shapes the NotifyRoomEvent payload sent to every current
@@ -61,6 +62,40 @@ func buildForwardMessage(room domain.RoomRef, sender domain.UserRef, text string
 		Timestamp: timestamppb.New(timestamp),
 		EventId:   eventID,
 	}
+}
+
+// buildRecentRoomEvents converts the grain's recent events into their wire form.
+func buildRecentRoomEvents(recent RecentEvents) *commonpb.RecentRoomEvents {
+	events := make([]*commonpb.TimelineEvent, len(recent.Entries))
+	for i, e := range recent.Entries {
+		events[i] = &commonpb.TimelineEvent{
+			EventId:     e.ID.String(),
+			Kind:        protoTimelineKind(e.Kind),
+			PublicCode:  e.User.Code.String(),
+			DisplayName: e.User.Name,
+			Text:        e.Text,
+			Timestamp:   timestamppb.New(e.OccurredAt),
+		}
+	}
+	return &commonpb.RecentRoomEvents{Events: events, HasMore: recent.HasMore}
+}
+
+func protoTimelineKind(kind persistence.TimelineEntryKind) commonpb.TimelineEvent_Kind {
+	switch kind {
+	case persistence.EntryMessage:
+		return commonpb.TimelineEvent_KIND_MESSAGE
+	case persistence.EntryMemberJoined:
+		return commonpb.TimelineEvent_KIND_MEMBER_JOINED
+	case persistence.EntryMemberLeft:
+		return commonpb.TimelineEvent_KIND_MEMBER_LEFT
+	default:
+		return commonpb.TimelineEvent_KIND_UNSPECIFIED
+	}
+}
+
+// timelineUser is the timeline's view of a user: the public code and the name.
+func timelineUser(ref domain.UserRef) persistence.TimelineUser {
+	return persistence.TimelineUser{Code: ref.PublicCode(), Name: ref.Name()}
 }
 
 // protoUserRef converts the user identity ref (domain.UserRef: id + public code +

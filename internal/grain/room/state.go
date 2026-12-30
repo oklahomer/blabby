@@ -3,30 +3,11 @@ package room
 import (
 	"cmp"
 	"slices"
-	"time"
 
 	"github.com/oklahomer/blabby/internal/domain"
 	"github.com/oklahomer/blabby/internal/id"
+	"github.com/oklahomer/blabby/internal/persistence"
 )
-
-// maxRecentMessages bounds the in-memory recent-message window a Room grain
-// retains. The window is the room's hot tier in the no-cache architecture
-// (ADR-008): no production read path consumes it yet — history reads are
-// served from PostgreSQL by the gateway (ADR-007) — but hot-window reads are
-// reserved to be answered by the grain, so the buffer is deliberately kept
-// despite being write-only today.
-const maxRecentMessages = 100
-
-// chatMessage is the in-memory representation of a posted message held by
-// the Room grain. The timestamp is a domain time.Time for readability and
-// type safety; conversion to the project's canonical int64 Unix-milliseconds
-// wire format happens at the proto boundary in events.go and in
-// PostMessage's response.
-type chatMessage struct {
-	senderID  id.UserID
-	text      string
-	timestamp time.Time
-}
 
 // roomState holds a single Room grain's in-memory state. It is mutated
 // directly: the actor model's single-threaded guarantee makes the grain the
@@ -41,18 +22,16 @@ type roomState struct {
 	// members caches each member's denormalized UserRef (id + public code +
 	// display name), keyed by id. The Room owns this cache so fan-out can label
 	// events locally — never a synchronous lookup back to the User grain.
-	members           map[id.UserID]domain.UserRef
-	recentMessages    []chatMessage
-	maxRecentMessages int
+	members map[id.UserID]domain.UserRef
+	// recent is the newest part of the room's timeline, or nil until a reader loads
+	// it. A room without events has a non-nil value without entries.
+	recent *RecentEvents
 }
 
-// newRoomState builds an empty roomState with the package-default message
-// bound. The caller (the Grain) is responsible for invoking this from Init.
+// newRoomState builds an empty roomState. The caller (the Grain) is responsible
+// for invoking this from Init.
 func newRoomState() roomState {
-	return roomState{
-		members:           map[id.UserID]domain.UserRef{},
-		maxRecentMessages: maxRecentMessages,
-	}
+	return roomState{members: map[id.UserID]domain.UserRef{}}
 }
 
 // loadRoom caches the activated reference metadata and marks the grain loaded.
@@ -116,23 +95,25 @@ func (s *roomState) isMember(userID id.UserID) bool {
 	return ok
 }
 
-// recordMessage appends msg to the recent-message buffer, evicting the oldest
-// entry once the bound is reached. If maxRecentMessages is misconfigured to a
-// non-positive value, the bound falls back to the package default to prevent
-// unbounded buffer growth.
-func (s *roomState) recordMessage(msg chatMessage) {
-	bound := s.maxRecentMessages
-	if bound <= 0 {
-		bound = maxRecentMessages
+// needsRecentLoad reports whether a reader must load the recent events first.
+func (s *roomState) needsRecentLoad() bool { return s.recent == nil }
+
+// setRecent installs a complete window read from the timeline.
+func (s *roomState) setRecent(recent RecentEvents) { s.recent = &recent }
+
+// addRecent adds a committed event to the recent events. Before they are loaded it
+// does nothing, because the load reads the event from the timeline. An entry
+// without a timestamp has no durable event behind it (no store wired) and is skipped.
+func (s *roomState) addRecent(entry persistence.TimelineEntry) {
+	if s.needsRecentLoad() || entry.OccurredAt.IsZero() {
+		return
 	}
-	if len(s.recentMessages) >= bound {
-		// Drop the oldest message. Copy is intentionally simple — the
-		// window is small (default 100); a circular buffer is overkill
-		// until measurement says otherwise.
-		s.recentMessages = append(s.recentMessages[:0], s.recentMessages[1:]...)
-	}
-	s.recentMessages = append(s.recentMessages, msg)
+	s.recent.add(entry)
 }
+
+// invalidateRecent drops the recent events after a failed write, whose event may be
+// durable all the same. The next reader loads them again.
+func (s *roomState) invalidateRecent() { s.recent = nil }
 
 // memberIDs returns a freshly allocated, lexicographically sorted snapshot
 // of the current member set. Sorting yields deterministic fan-out order in
