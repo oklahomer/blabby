@@ -9,42 +9,12 @@ import (
 
 	"github.com/oklahomer/blabby/internal/domain"
 	"github.com/oklahomer/blabby/internal/id"
-	"github.com/oklahomer/blabby/internal/persistence"
+	"github.com/oklahomer/blabby/internal/roomevents"
 )
 
 // endpointRoomEvents doubles as the mux pattern and the structured-log
 // endpoint field, like every room endpoint label.
 const endpointRoomEvents = "GET /rooms/{id}/events"
-
-// eventPerson is the on-the-wire author reference on a timeline event: the
-// opaque public user code (U…) and the current display name. No internal
-// numeric id is exposed.
-type eventPerson struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-// roomEvent is one timeline entry on the wire. Type discriminates the shape,
-// mirroring the WS frames' vocabulary for people: a "message" carries
-// sender+text, while "member_joined"/"member_left" carry user. Timestamp is
-// unix milliseconds, matching the message frame.
-type roomEvent struct {
-	ID        string       `json:"id"`
-	Type      string       `json:"type"`
-	Sender    *eventPerson `json:"sender,omitempty"`
-	User      *eventPerson `json:"user,omitempty"`
-	Text      string       `json:"text,omitempty"`
-	Timestamp int64        `json:"timestamp"`
-}
-
-// roomEventsPage is the body of GET /rooms/{id}/events: one newest-first page
-// of the room's timeline plus the continuation cursor. Next is the `before`
-// value for the following (older) page — the id of the page's last event — or
-// null when the history is exhausted.
-type roomEventsPage struct {
-	Events []roomEvent `json:"events"`
-	Next   *string     `json:"next"`
-}
 
 // Bounds for the GET /rooms/{id}/events `limit` query parameter.
 const (
@@ -106,8 +76,7 @@ func parseRoomEventsQuery(r *http.Request) (roomEventsParams, *requestError) {
 // is narrowed by `q` (full-text over message text; every whitespace-separated
 // term must match, literally) and continued with `before`/`limit` keyset
 // pagination; the response's `next` cursor is null once the history is
-// exhausted. The slice is explicitly initialised so an empty result marshals
-// as `[]`, never `null`.
+// exhausted.
 func (g *Gateway) handleRoomEvents(w http.ResponseWriter, r *http.Request) {
 	userID, ok := authenticatedUserID(w, r, endpointRoomEvents)
 	if !ok {
@@ -154,9 +123,9 @@ func (g *Gateway) handleRoomEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	events, err := toRoomEvents(page.Events)
+	resp, err := roomevents.NewPage(page.Events, page.HasMore)
 	if err != nil {
-		// An unmapped entry kind is a server-side bug (see toRoomEvents), so
+		// An unmapped entry kind is a server-side bug (see roomevents.NewPage), so
 		// fail closed rather than serve a page with an untyped event.
 		slog.Error("gateway.room.internal_error",
 			"endpoint", endpointRoomEvents, "method", r.Method,
@@ -165,44 +134,6 @@ func (g *Gateway) handleRoomEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp := roomEventsPage{Events: events}
-	if page.HasMore {
-		next := page.Events[len(page.Events)-1].ID.String()
-		resp.Next = &next
-	}
 	logRoomExit(op, outcomeOK, 0)
 	writeJSON(w, http.StatusOK, resp)
-}
-
-// toRoomEvents renders timeline entries in their wire shape: users as U…
-// codes, message text on messages only, and the person under sender (message)
-// or user (membership event), mirroring the WS frames. An entry kind without a
-// wire mapping — a kind added to the journal but not here — is an error so the
-// caller can fail closed rather than emit an untyped event; the compiler
-// cannot flag the non-exhaustive switch when the enum grows.
-func toRoomEvents(entries []persistence.TimelineEntry) ([]roomEvent, error) {
-	out := make([]roomEvent, len(entries))
-	for i, entry := range entries {
-		person := &eventPerson{ID: entry.User.Code.FormatUser(), Name: entry.User.Name}
-		event := roomEvent{
-			ID:        entry.ID.String(),
-			Timestamp: entry.OccurredAt.UnixMilli(),
-		}
-		switch entry.Kind {
-		case persistence.EntryMessage:
-			event.Type = "message"
-			event.Sender = person
-			event.Text = entry.Text
-		case persistence.EntryMemberJoined:
-			event.Type = "member_joined"
-			event.User = person
-		case persistence.EntryMemberLeft:
-			event.Type = "member_left"
-			event.User = person
-		default:
-			return nil, fmt.Errorf("journal entry %s has no wire mapping for kind %d", entry.ID, entry.Kind)
-		}
-		out[i] = event
-	}
-	return out, nil
 }

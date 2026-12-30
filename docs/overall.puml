@@ -48,6 +48,14 @@ alt JWT valid
     userGrain -> userConnection : Watch(userConnection)
     userGrain -> userGrain : Keep connection set in memory
     userConnection -> client : Send auth_ok
+
+    == Send recent events to the new connection ==
+    loop for each joined room, in a child actor of the User grain
+        userGrain -> roomGrain : GetRecentEvents(userId)
+        roomGrain --> userGrain : Newest events, from memory
+        userGrain -> userConnection : RecentEventsDelivery
+        userConnection -> client : Send recent_events
+    end
 else JWT invalid or expired
     userConnection -> client : Send auth error
     userConnection -> websocket : Close WebSocket
@@ -64,8 +72,33 @@ roomGrain -> roomGrain : Validate room membership rules
 roomGrain -> roomGrain : Persist membership event/state
 roomGrain --> userGrain : JoinResponse / ROOM_ALREADY_MEMBER
 userGrain -> userGrain : Treat existing membership as success\nand add roomId to joined rooms
+opt already a member, but not yet in the grain's joined rooms\n(after a room creation or a lost response)
+    userGrain -> roomGrain : GetRecentEvents(userId)
+    roomGrain --> userGrain : Newest events, from memory
+    loop for each active connection of the user
+        userGrain -> userConnection : RecentEventsDelivery
+        userConnection -> client : Send recent_events
+    end
+end
 userGrain --> restApi : JoinRoomResponse
 restApi --> client : 200 OK
+opt newly joined
+    loop for each member userId in room, in a child actor of the Room grain
+        roomGrain -> userGrain : NotifyRoomEvent(JOINED)
+        loop for each active connection of the member
+            userGrain -> userConnection : NotifyRoomEventRequest
+            userConnection -> client : Send joined
+        end
+        opt the member is the user who joined
+            userGrain -> roomGrain : GetRecentEvents(userId)
+            roomGrain --> userGrain : Newest events, from memory
+            loop for each active connection of the user
+                userGrain -> userConnection : RecentEventsDelivery
+                userConnection -> client : Send recent_events
+            end
+        end
+    end
+end
 
 == Send message ==
 client -> restApi : POST /rooms/{roomId}/messages + Bearer JWT
@@ -115,6 +148,7 @@ userGrain -> userGrain : Re-add connectionPid
 userGrain -> userConnection : RegisterConnectionResponse
 userGrain -> userConnection : Watch(userConnection)
 userConnection -> userGrain : Watch(userGrain)
+note right of userGrain : recent events are sent again,\nas after a new connection
 
 == Auth timeout ==
 ... if auth message never arrives in time ...

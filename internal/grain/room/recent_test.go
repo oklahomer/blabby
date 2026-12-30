@@ -2,8 +2,10 @@ package room_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/oklahomer/blabby/internal/grain/room"
 	"github.com/oklahomer/blabby/internal/id"
 	"github.com/oklahomer/blabby/internal/persistence"
+	"github.com/oklahomer/blabby/internal/roomevents"
 	graintest "github.com/oklahomer/blabby/internal/testutil/grain"
 )
 
@@ -372,6 +375,36 @@ func TestGrain_GetRecentEvents_OwnerRefusalKeepsWindow(t *testing.T) {
 	mustRecent(t, g, "1")
 	if journal.loads != 1 {
 		t.Errorf("timeline reads = %d, want 1 (a refused leave writes nothing)", journal.loads)
+	}
+}
+
+// TestGrain_GetRecentEvents_WorstCaseFitsClientReadLimit fills the window with the
+// largest messages the domain accepts, of a character that JSON escapes to six
+// bytes. The bundled client reads at most 1 MiB per frame or response.
+func TestGrain_GetRecentEvents_WorstCaseFitsClientReadLimit(t *testing.T) {
+	g := newJournalGrain(t, &fakeJournal{})
+	name := strings.Repeat("<", 256)
+	if resp, err := g.Join(graintest.NewJoinRequestNamed("1", name), fakeRoomCtx(testRoomID)); err != nil || resp.GetError() != nil {
+		t.Fatalf("Join: err=%v resp_error=%+v", err, resp.GetError())
+	}
+	for range room.RecentEventLimit + 1 {
+		req := graintest.NewPostMessageRequestNamed("1", name, strings.Repeat("<", domain.MaxMessageTextBytes))
+		if resp, err := g.PostMessage(req, fakeRoomCtx(testRoomID)); err != nil || resp.GetError() != nil {
+			t.Fatalf("PostMessage: err=%v resp_error=%+v", err, resp.GetError())
+		}
+	}
+
+	page, err := roomevents.FromProto(mustRecent(t, g, "1"))
+	if err != nil {
+		t.Fatalf("FromProto: %v", err)
+	}
+	data, err := json.Marshal(page)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	const envelope = 1 << 10 // the frame or response fields around the page
+	if got := len(data) + envelope; got >= 1<<20 {
+		t.Errorf("worst-case recent events take %d bytes, want less than 1 MiB", got)
 	}
 }
 

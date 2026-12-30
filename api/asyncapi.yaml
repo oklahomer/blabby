@@ -51,6 +51,8 @@ channels:
         $ref: '#/components/messages/Joined'
       left:
         $ref: '#/components/messages/Left'
+      recentEvents:
+        $ref: '#/components/messages/RecentEvents'
       error:
         $ref: '#/components/messages/Error'
       ping:
@@ -74,10 +76,11 @@ operations:
       $ref: '#/channels/chat'
     summary: Frames the server sends to a client.
     description: |
-      The server replies to the handshake with `auth_ok` or `auth_error`, then
-      streams room activity as `message`, `joined`, and `left` frames and
-      emits `ping` heartbeats on a fixed cadence. `error` is part of the
-      contract but is not produced by the shipped server today — see its
+      The server replies to the handshake with `auth_ok` or `auth_error`. After
+      `auth_ok` it sends one `recent_events` frame per joined room, and another when
+      the user joins a room. It streams room activity as `message`, `joined`, and
+      `left` frames and emits `ping` heartbeats on a fixed cadence. `error` is part of
+      the contract but is not produced by the shipped server today — see its
       message description.
     messages:
       - $ref: '#/channels/chat/messages/authOk'
@@ -85,6 +88,7 @@ operations:
       - $ref: '#/channels/chat/messages/message'
       - $ref: '#/channels/chat/messages/joined'
       - $ref: '#/channels/chat/messages/left'
+      - $ref: '#/channels/chat/messages/recentEvents'
       - $ref: '#/channels/chat/messages/error'
       - $ref: '#/channels/chat/messages/ping'
 components:
@@ -194,6 +198,51 @@ components:
               id: UA000000001
               name: Alice
             timestamp: 1718280500000
+    RecentEvents:
+      name: recent_events
+      title: Recent room events
+      summary: The newest timeline events of one joined room.
+      description: |
+        Sent in two cases. After `auth_ok`, the connection that authenticated receives
+        one frame for each room the user has joined; the user's other connections
+        receive none. When the user joins or creates a room, every connection of the
+        user receives one frame for that room, after the `joined` frame if there is
+        one and before the live messages that follow it. Repeating a join normally sends
+        nothing, but the server sends the frame if an earlier attempt did not complete.
+
+        The frames can interleave with live frames, so an event can arrive twice; its
+        `id` equals the `event_id` of the live frame.
+
+        An empty `events` list means that the room has no events. If no frame
+        arrives for a room, the server could not obtain its events, and the client
+        reads them from `GET /rooms/{id}/events`.
+
+        The server can send the frame again at any time during a session, because live
+        frames may have been lost. An idle connection receives such repeats
+        regularly. A repeat that the server could not obtain is not reported.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/RecentEventsPayload'
+      examples:
+        - name: oneMessageWithOlderHistory
+          payload:
+            type: recent_events
+            room_id: RG000000004
+            events:
+              - id: '112233445566778899'
+                type: message
+                sender:
+                  id: UA000000001
+                  name: Alice
+                text: hello, world
+                timestamp: 1718280000000
+            next: '112233445566778899'
+        - name: roomWithoutEvents
+          payload:
+            type: recent_events
+            room_id: RG000000004
+            events: []
+            next: null
     Error:
       name: error
       title: Asynchronous error
@@ -343,6 +392,67 @@ components:
             with the same ordering and dedup role as on the `joined` frame.
         user:
           $ref: '#/components/schemas/UserRef'
+        timestamp:
+          type: integer
+          format: int64
+          description: The event's server-assigned time in Unix milliseconds.
+    RecentEventsPayload:
+      type: object
+      required:
+        - type
+        - room_id
+        - events
+        - next
+      properties:
+        type:
+          type: string
+          const: recent_events
+        room_id:
+          type: string
+          description: |
+            The room the events belong to, as its opaque public code (`R…`). The
+            internal numeric room id is never sent.
+        events:
+          type: array
+          maxItems: 30
+          description: The newest events of the room, newest first.
+          items:
+            $ref: '#/components/schemas/RoomEvent'
+        next:
+          type:
+            - string
+            - 'null'
+          description: |
+            The `before` value with which `GET /rooms/{id}/events` returns the
+            events older than these, or `null` when there are none.
+    RoomEvent:
+      type: object
+      description: |
+        One timeline event, in the shape that `GET /rooms/{id}/events` returns.
+      required:
+        - id
+        - type
+        - timestamp
+      properties:
+        id:
+          type: string
+          description: The event's id, as a decimal Snowflake string.
+        type:
+          type: string
+          enum:
+            - message
+            - member_joined
+            - member_left
+          description: |
+            The event kind. A `message` carries `sender` and `text`;
+            `member_joined` and `member_left` carry `user`.
+        sender:
+          $ref: '#/components/schemas/UserRef'
+        user:
+          $ref: '#/components/schemas/UserRef'
+        text:
+          type: string
+          description: The message body. Present on `message` events only.
         timestamp:
           type: integer
           format: int64
