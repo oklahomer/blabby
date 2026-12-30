@@ -111,15 +111,7 @@ func Build(cc Config, tel Telemetry, kinds ...*cluster.Kind) *cluster.Cluster {
 	}
 	system := actor.NewActorSystemWithConfig(sysCfg)
 
-	// Honor an explicitly supplied advertised host whenever one is set, not only
-	// in multi-node mode: a single-node config that opts into a fixed advertised
-	// address still gets it. Multi-node always sets it (validation requires it);
-	// single-node usually leaves it empty and lets the listener auto-derive.
-	var remoteOpts []remote.ConfigOption
-	if cc.advertisedHost != "" {
-		remoteOpts = append(remoteOpts, remote.WithAdvertisedHost(cc.advertisedHost))
-	}
-	remoteCfg := remote.Configure(cc.bindHost, cc.bindPort, remoteOpts...)
+	remoteCfg := remoteConfig(cc)
 
 	var provider cluster.ClusterProvider
 	if cc.MultiNode() {
@@ -137,6 +129,26 @@ func Build(cc Config, tel Telemetry, kinds ...*cluster.Kind) *cluster.Cluster {
 		cluster.WithKinds(kinds...),
 	)
 	return cluster.New(system, cfg)
+}
+
+// remoteBatchSize is the number of queued messages that the remote packs into one
+// gRPC message. The remote counts messages, not bytes, and a batch above gRPC's
+// 4 MiB receive limit cuts the stream that all actors on the two nodes share. A
+// room's recent events (ADR-008) are the largest message, at about 135 KiB, so 16
+// of them stay near half the limit.
+const remoteBatchSize = 16
+
+// remoteConfig configures the transport between nodes.
+func remoteConfig(cc Config) *remote.Config {
+	opts := []remote.ConfigOption{remote.WithEndpointWriterBatchSize(remoteBatchSize)}
+	// Honor an explicitly supplied advertised host whenever one is set, not only
+	// in multi-node mode: a single-node config that opts into a fixed advertised
+	// address still gets it. Multi-node always sets it (validation requires it);
+	// single-node usually leaves it empty and lets the listener auto-derive.
+	if cc.advertisedHost != "" {
+		opts = append(opts, remote.WithAdvertisedHost(cc.advertisedHost))
+	}
+	return remote.Configure(cc.bindHost, cc.bindPort, opts...)
 }
 
 // protoActorLogger routes proto.actor's internal logger through the process JSON

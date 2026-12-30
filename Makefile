@@ -29,7 +29,7 @@ test-race:
 
 # Proto.Actor cannot run multiple in-process members cleanly under -race.
 test-cluster:
-	go test -count=1 ./internal/clusterboot -run '^TestMultiMember(DepartureAndReactivation|GrainWatchReregistration)$$'
+	go test -count=1 ./internal/clusterboot -run '^TestMultiMember(DepartureAndReactivation|GrainWatchReregistration|LargeMessageBurst)$$'
 
 lint:
 	golangci-lint run
