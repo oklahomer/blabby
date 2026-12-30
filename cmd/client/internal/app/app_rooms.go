@@ -65,7 +65,8 @@ func (m Model) updateRooms(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.modal = nil
 		// Reload from the server so the Rooms pane reflects the
 		// authoritative membership (the modal's optimistic-add does not
-		// own this state), and backfill the newly active room's timeline.
+		// own this state). The room's recent events arrive over the
+		// WebSocket; if they are not here yet, fetch the newest page.
 		var joinedBackfill tea.Cmd
 		m, joinedBackfill = m.beginBackfill(v.RoomID)
 		return m, tea.Batch(

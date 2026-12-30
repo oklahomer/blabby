@@ -349,17 +349,16 @@ func (m Model) activateRoom(roomID, roomName string) Model {
 	return m
 }
 
-// beginBackfill dispatches a newest-page history load for roomID unless a
-// fetch is already in flight for it, latching the single-flight loading
-// flag. It returns the updated model and the Cmd (nil when a fetch is
-// already running, so the caller can tea.Batch it unconditionally). The
-// merged result heals any WebSocket fan-out frames the room missed.
+// beginBackfill dispatches a newest-page history load for roomID unless its
+// newest events are already here or a fetch is in flight for it, latching the
+// single-flight loading flag. It returns the updated model and the Cmd (nil when
+// no fetch is needed, so the caller can tea.Batch it unconditionally).
 func (m Model) beginBackfill(roomID string) (Model, tea.Cmd) {
 	if m.histories == nil {
 		m.histories = map[string]roomHistory{}
 	}
 	h := m.histories[roomID]
-	if h.loading {
+	if h.fetched || h.loading {
 		return m, nil
 	}
 	h.loading = true
@@ -445,15 +444,14 @@ func (m Model) reanchor(oldActiveLines []mainview.Line) Model {
 	return m
 }
 
-// setHistoryLoading clears (or sets) a room's single-flight latch, leaving
-// the rest of its pagination untouched. Used by the failure path, where
-// only the latch changes.
-func (m Model) setHistoryLoading(roomID string, loading bool) Model {
+// endHistoryFetch releases a room's single-flight latch after a failed fetch,
+// leaving its pagination untouched.
+func (m Model) endHistoryFetch(roomID string) Model {
 	if m.histories == nil {
 		m.histories = map[string]roomHistory{}
 	}
 	h := m.histories[roomID]
-	h.loading = loading
+	h.loading, h.mustContain = false, 0
 	m.histories[roomID] = h
 	return m
 }

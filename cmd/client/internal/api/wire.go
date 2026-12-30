@@ -177,8 +177,17 @@ type MemberEventFrame struct {
 	Timestamp int64   `json:"timestamp"`
 }
 
-// RoomEvent mirrors internal/gateway/handler_room_events.go roomEvent —
-// one timeline entry in the GET /rooms/{id}/events response. Type
+// RecentEventsFrame mirrors internal/actor/connection/encoder.go
+// encodeRecentEvents — the inbound {"type":"recent_events"} frame, which
+// carries the events/next pair of the history endpoint for one joined room.
+type RecentEventsFrame struct {
+	Type   string `json:"type"`
+	RoomID string `json:"room_id"`
+	RoomEventsResponse
+}
+
+// RoomEvent mirrors internal/roomevents Event — one timeline entry in the
+// GET /rooms/{id}/events response and the recent_events frame. Type
 // discriminates the shape: a "message" carries Sender+Text, while
 // "member_joined"/"member_left" carry User. (The HTTP vocabulary is
 // member_joined/member_left; the WebSocket frames use joined/left —
@@ -193,8 +202,7 @@ type RoomEvent struct {
 	Timestamp int64    `json:"timestamp"`
 }
 
-// RoomEventsResponse mirrors internal/gateway/handler_room_events.go
-// roomEventsPage — one newest-first page of a room's timeline. Next is
+// RoomEventsResponse mirrors internal/roomevents Page — one newest-first page of a room's timeline. Next is
 // the `before` cursor for the following (older) page — the id of this
 // page's last event — or null when the history is exhausted.
 type RoomEventsResponse struct {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -8,19 +9,22 @@ import (
 	"github.com/oklahomer/blabby/cmd/client/internal/api"
 	"github.com/oklahomer/blabby/cmd/client/internal/chrome"
 	"github.com/oklahomer/blabby/cmd/client/internal/panes/mainview"
+	"github.com/oklahomer/blabby/cmd/client/internal/timeline"
 )
 
 // roomHistory tracks a room's backfill pagination. next is the `before`
 // cursor for the next older page; exhausted is set once the server reports
-// no more history. fetched records that a newest-page load has completed
-// (so a re-activation refresh does not rewind a scroll-up's deeper
-// cursor), and loading is the single-flight latch admitting one in-flight
-// fetch per room.
+// no more history. fetched records that the room's newest events are here,
+// from its recent events or a newest-page load, so opening the room needs no
+// request. loading is the single-flight latch admitting one in-flight fetch
+// per room. mustContain is the user's own join or leave that arrived during that
+// fetch, or zero: a page without that event was read before it and must not be merged.
 type roomHistory struct {
-	fetched   bool
-	loading   bool
-	next      string
-	exhausted bool
+	fetched     bool
+	loading     bool
+	mustContain timeline.EventID
+	next        string
+	exhausted   bool
 }
 
 const (
@@ -120,6 +124,78 @@ func (m Model) appendTimelineEvent(roomID string, te api.TimelineEvent) Model {
 	})
 }
 
+// mergeRecentEvents applies a room's recent events, which arrive over the WebSocket
+// when the connection starts and when the user joins the room from any device. The
+// server sends them again whenever the connection registers again: after a failure
+// that may have lost live frames, and regularly while the user is idle. A repeat that does not meet the local history leaves a
+// gap of unknown size, so the older local events are dropped and scrolling up
+// fetches them again from the new cursor.
+func (m Model) mergeRecentEvents(roomID string, recent api.RecentEvents) Model {
+	if m.histories == nil {
+		m.histories = map[string]roomHistory{}
+	}
+	h := m.histories[roomID]
+	switch {
+	case recent.Next == 0:
+		// The recent events are the whole timeline.
+		h.next, h.exhausted = "", true
+	case !h.fetched || !hasEvent(m.messages[roomID], recent.Next):
+		m = m.dropEventsBefore(roomID, recent.Next)
+		h.next, h.exhausted = recent.Next.String(), false
+	}
+	h.fetched = true
+	m.histories[roomID] = h
+	for _, ev := range recent.Events {
+		m = m.appendTimelineEvent(roomID, ev)
+	}
+	return m
+}
+
+// dropEventsBefore removes the events older than oldest from a room's bucket. It
+// builds a new slice, for the reason given on insertOrdered.
+func (m Model) dropEventsBefore(roomID string, oldest timeline.EventID) Model {
+	bucket := m.messages[roomID]
+	if len(bucket) == 0 {
+		return m
+	}
+	m.messages[roomID] = slices.Clone(bucket[searchEvent(bucket, oldest):])
+	return m
+}
+
+// forgetRoom drops a room's events and pagination because the user left it or joined it
+// again with the event eventID, so its newest page is fetched when it is opened again.
+// A request in flight keeps its latch, but its page counts only if it contains that
+// event: an earlier page can predate events that this connection never received.
+func (m Model) forgetRoom(roomID string, eventID timeline.EventID) Model {
+	delete(m.messages, roomID)
+	if h, ok := m.histories[roomID]; ok {
+		forgotten := roomHistory{loading: h.loading}
+		if h.loading {
+			forgotten.mustContain = eventID
+		}
+		m.histories[roomID] = forgotten
+	}
+	return m
+}
+
+// searchEvent returns the index of the first event in bucket whose id is not
+// smaller than eventID.
+func searchEvent(bucket []mainview.Message, eventID timeline.EventID) int {
+	return sort.Search(len(bucket), func(i int) bool {
+		return bucket[i].ID >= eventID
+	})
+}
+
+func hasEvent(bucket []mainview.Message, eventID timeline.EventID) bool {
+	idx := searchEvent(bucket, eventID)
+	return idx < len(bucket) && bucket[idx].ID == eventID
+}
+
+// isNewest reports whether eventID belongs to the last event in bucket.
+func isNewest(bucket []mainview.Message, eventID timeline.EventID) bool {
+	return len(bucket) > 0 && bucket[len(bucket)-1].ID == eventID
+}
+
 // appendEvent is the single insertion point every live frame and every
 // backfilled entry flows through: it inserts msg into roomID's bucket,
 // ordered and deduped by event id. When the insert overflows the in-memory
@@ -164,9 +240,7 @@ func (m Model) healTrimmedHistory(roomID string, bucket []mainview.Message) Mode
 // backing array is allocated so a value-copied Model cannot alias
 // another's scrollback; a duplicate returns the original slice unchanged.
 func insertOrdered(bucket []mainview.Message, msg mainview.Message, cap int) (next []mainview.Message, inserted bool, trimmed int) {
-	idx := sort.Search(len(bucket), func(i int) bool {
-		return bucket[i].ID >= msg.ID
-	})
+	idx := searchEvent(bucket, msg.ID)
 	if idx < len(bucket) && bucket[idx].ID == msg.ID {
 		return bucket, false, 0
 	}

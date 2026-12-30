@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -25,12 +26,26 @@ func (m Model) updateChat(msg tea.Msg) (Model, tea.Cmd, bool) {
 		}
 		h := m.histories[v.RoomID]
 		prevFetched := h.fetched
-		h.loading = false
+		outdated := h.mustContain != 0 && !slices.ContainsFunc(v.Events, func(ev api.TimelineEvent) bool {
+			return ev.EventID == h.mustContain
+		})
+		cursorMoved := v.Before != "" && v.Before != h.next
+		h.loading, h.mustContain = false, 0
+		if outdated || cursorMoved {
+			// The page no longer adjoins the local history, and merging it would
+			// hide the events in between.
+			m.histories[v.RoomID] = h
+			if v.RoomID != m.activeRoomID {
+				return m, nil, true
+			}
+			next, cmd := m.beginBackfill(v.RoomID)
+			return next, cmd, true
+		}
 		h.fetched = true
 		// Advance the pagination cursor: an older page (before != "") always
 		// adopts the server's next cursor, while a newest-page load seeds it
-		// only on the first fetch so a re-activation refresh cannot rewind a
-		// scroll-up's deeper cursor. The cursor is set before the merge so a
+		// only on the first fetch, so a page that was in flight when the recent
+		// events arrived cannot replace their cursor. The cursor is set before the merge so a
 		// trim during the merge (the fetched region overflowing the cap)
 		// re-heals it to the surviving oldest entry.
 		if v.Before != "" || !prevFetched {
@@ -52,7 +67,7 @@ func (m Model) updateChat(msg tea.Msg) (Model, tea.Cmd, bool) {
 			next, cmd := m.handleSessionExpiry()
 			return next, cmd, true
 		}
-		m = m.setHistoryLoading(v.RoomID, false)
+		m = m.endHistoryFetch(v.RoomID)
 		if v.RoomID == m.activeRoomID {
 			m.mainError = api.Humanise(v.Status, v.Message)
 		}
@@ -62,13 +77,14 @@ func (m Model) updateChat(msg tea.Msg) (Model, tea.Cmd, bool) {
 		if v.Generation != m.sessionGeneration {
 			return m, nil, true
 		}
-		// message, joined, and left frames render into the active room's
-		// scrollback; error sets the inline Main-pane error; ping is
+		// message, joined, left, and recent_events frames render into their
+		// room's scrollback; error sets the inline Main-pane error; ping is
 		// delivered but not yet answered (the pong reply is parked with the
 		// heartbeat arc). Each decoder fails closed, dropping a frame the
 		// server sent malformed or without an event id. A scrolled-up view
 		// is re-anchored so an inbound frame does not slide it.
 		oldActive := m.activeLines()
+		var cmd tea.Cmd
 		switch v.Type {
 		case "message":
 			if cm, ok := api.DecodeChatMessage(v.Raw); ok {
@@ -76,7 +92,29 @@ func (m Model) updateChat(msg tea.Msg) (Model, tea.Cmd, bool) {
 			}
 		case "joined", "left":
 			if me, ok := api.DecodeMemberEvent(v.Raw); ok {
+				// The user's own join, unless recent events already cover it,
+				// starts a membership: events from before it may be missing here.
+				own := me.User.ID == m.userID
+				rejoined := me.Kind == api.MemberJoined && own &&
+					!hasEvent(m.messages[me.RoomID], me.EventID)
+				if rejoined {
+					m = m.forgetRoom(me.RoomID, me.EventID)
+				}
 				m = m.appendMemberEvent(me)
+				if rejoined && me.RoomID == m.activeRoomID {
+					m, cmd = m.beginBackfill(me.RoomID)
+				}
+				// Nothing newer than the user's leave arrives unless they are back
+				// in the room, so a newer event means a late frame. Events posted
+				// from here on are missed, even if the frames of a later join are
+				// lost, so the history must be read again then.
+				if own && me.Kind == api.MemberLeft && isNewest(m.messages[me.RoomID], me.EventID) {
+					m = m.forgetRoom(me.RoomID, me.EventID)
+				}
+			}
+		case "recent_events":
+			if re, ok := api.DecodeRecentEvents(v.Raw); ok {
+				m = m.mergeRecentEvents(re.RoomID, re.Recent)
 			}
 		case "error":
 			if ef, ok := api.DecodeErrorFrame(v.Raw); ok {
@@ -84,7 +122,7 @@ func (m Model) updateChat(msg tea.Msg) (Model, tea.Cmd, bool) {
 			}
 		}
 		m = m.reanchor(oldActive)
-		return m, nil, true
+		return m, cmd, true
 
 	case api.SendMessageSucceeded:
 		if m.token == "" || m.conn == nil || v.Generation != m.sessionGeneration {
