@@ -783,6 +783,63 @@ func (*NotifyRoomEventResponse) Descriptor() ([]byte, []int) {
 	return file_user_user_proto_rawDescGZIP(), []int{12}
 }
 
+// RecentEventsDelivery carries one joined room's recent events from the User grain
+// to a connection. A registration sends it to the registering connection only; a join
+// sends it to every connection of the user. It is an actor message, not an RPC.
+// `room` carries the reference metadata from which the connection renders the
+// public R… code.
+type RecentEventsDelivery struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Room          *common.RoomRef          `protobuf:"bytes,1,opt,name=room,proto3" json:"room,omitempty"`
+	Recent        *common.RecentRoomEvents `protobuf:"bytes,2,opt,name=recent,proto3" json:"recent,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecentEventsDelivery) Reset() {
+	*x = RecentEventsDelivery{}
+	mi := &file_user_user_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecentEventsDelivery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecentEventsDelivery) ProtoMessage() {}
+
+func (x *RecentEventsDelivery) ProtoReflect() protoreflect.Message {
+	mi := &file_user_user_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecentEventsDelivery.ProtoReflect.Descriptor instead.
+func (*RecentEventsDelivery) Descriptor() ([]byte, []int) {
+	return file_user_user_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *RecentEventsDelivery) GetRoom() *common.RoomRef {
+	if x != nil {
+		return x.Room
+	}
+	return nil
+}
+
+func (x *RecentEventsDelivery) GetRecent() *common.RecentRoomEvents {
+	if x != nil {
+		return x.Recent
+	}
+	return nil
+}
+
 // GetJoinedRoomsRequest queries which rooms the user has joined.
 type GetJoinedRoomsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -792,7 +849,7 @@ type GetJoinedRoomsRequest struct {
 
 func (x *GetJoinedRoomsRequest) Reset() {
 	*x = GetJoinedRoomsRequest{}
-	mi := &file_user_user_proto_msgTypes[13]
+	mi := &file_user_user_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -804,7 +861,7 @@ func (x *GetJoinedRoomsRequest) String() string {
 func (*GetJoinedRoomsRequest) ProtoMessage() {}
 
 func (x *GetJoinedRoomsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_user_proto_msgTypes[13]
+	mi := &file_user_user_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -817,7 +874,7 @@ func (x *GetJoinedRoomsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJoinedRoomsRequest.ProtoReflect.Descriptor instead.
 func (*GetJoinedRoomsRequest) Descriptor() ([]byte, []int) {
-	return file_user_user_proto_rawDescGZIP(), []int{13}
+	return file_user_user_proto_rawDescGZIP(), []int{14}
 }
 
 // GetJoinedRoomsResponse returns the user's joined rooms as reference metadata
@@ -832,7 +889,7 @@ type GetJoinedRoomsResponse struct {
 
 func (x *GetJoinedRoomsResponse) Reset() {
 	*x = GetJoinedRoomsResponse{}
-	mi := &file_user_user_proto_msgTypes[14]
+	mi := &file_user_user_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -844,7 +901,7 @@ func (x *GetJoinedRoomsResponse) String() string {
 func (*GetJoinedRoomsResponse) ProtoMessage() {}
 
 func (x *GetJoinedRoomsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_user_proto_msgTypes[14]
+	mi := &file_user_user_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -857,7 +914,7 @@ func (x *GetJoinedRoomsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJoinedRoomsResponse.ProtoReflect.Descriptor instead.
 func (*GetJoinedRoomsResponse) Descriptor() ([]byte, []int) {
-	return file_user_user_proto_rawDescGZIP(), []int{14}
+	return file_user_user_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetJoinedRoomsResponse) GetRooms() []*common.RoomRef {
@@ -882,7 +939,7 @@ type SetRoomMemberRoleRequest struct {
 
 func (x *SetRoomMemberRoleRequest) Reset() {
 	*x = SetRoomMemberRoleRequest{}
-	mi := &file_user_user_proto_msgTypes[15]
+	mi := &file_user_user_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -894,7 +951,7 @@ func (x *SetRoomMemberRoleRequest) String() string {
 func (*SetRoomMemberRoleRequest) ProtoMessage() {}
 
 func (x *SetRoomMemberRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_user_proto_msgTypes[15]
+	mi := &file_user_user_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -907,7 +964,7 @@ func (x *SetRoomMemberRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRoomMemberRoleRequest.ProtoReflect.Descriptor instead.
 func (*SetRoomMemberRoleRequest) Descriptor() ([]byte, []int) {
-	return file_user_user_proto_rawDescGZIP(), []int{15}
+	return file_user_user_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SetRoomMemberRoleRequest) GetRoomId() string {
@@ -942,7 +999,7 @@ type SetRoomMemberRoleResponse struct {
 
 func (x *SetRoomMemberRoleResponse) Reset() {
 	*x = SetRoomMemberRoleResponse{}
-	mi := &file_user_user_proto_msgTypes[16]
+	mi := &file_user_user_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -954,7 +1011,7 @@ func (x *SetRoomMemberRoleResponse) String() string {
 func (*SetRoomMemberRoleResponse) ProtoMessage() {}
 
 func (x *SetRoomMemberRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_user_proto_msgTypes[16]
+	mi := &file_user_user_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -967,7 +1024,7 @@ func (x *SetRoomMemberRoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRoomMemberRoleResponse.ProtoReflect.Descriptor instead.
 func (*SetRoomMemberRoleResponse) Descriptor() ([]byte, []int) {
-	return file_user_user_proto_rawDescGZIP(), []int{16}
+	return file_user_user_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SetRoomMemberRoleResponse) GetError() *common.ErrorDetail {
@@ -990,7 +1047,7 @@ type TransferRoomOwnershipRequest struct {
 
 func (x *TransferRoomOwnershipRequest) Reset() {
 	*x = TransferRoomOwnershipRequest{}
-	mi := &file_user_user_proto_msgTypes[17]
+	mi := &file_user_user_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1002,7 +1059,7 @@ func (x *TransferRoomOwnershipRequest) String() string {
 func (*TransferRoomOwnershipRequest) ProtoMessage() {}
 
 func (x *TransferRoomOwnershipRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_user_proto_msgTypes[17]
+	mi := &file_user_user_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1015,7 +1072,7 @@ func (x *TransferRoomOwnershipRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferRoomOwnershipRequest.ProtoReflect.Descriptor instead.
 func (*TransferRoomOwnershipRequest) Descriptor() ([]byte, []int) {
-	return file_user_user_proto_rawDescGZIP(), []int{17}
+	return file_user_user_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *TransferRoomOwnershipRequest) GetRoomId() string {
@@ -1043,7 +1100,7 @@ type TransferRoomOwnershipResponse struct {
 
 func (x *TransferRoomOwnershipResponse) Reset() {
 	*x = TransferRoomOwnershipResponse{}
-	mi := &file_user_user_proto_msgTypes[18]
+	mi := &file_user_user_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1055,7 +1112,7 @@ func (x *TransferRoomOwnershipResponse) String() string {
 func (*TransferRoomOwnershipResponse) ProtoMessage() {}
 
 func (x *TransferRoomOwnershipResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_user_proto_msgTypes[18]
+	mi := &file_user_user_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1068,7 +1125,7 @@ func (x *TransferRoomOwnershipResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransferRoomOwnershipResponse.ProtoReflect.Descriptor instead.
 func (*TransferRoomOwnershipResponse) Descriptor() ([]byte, []int) {
-	return file_user_user_proto_rawDescGZIP(), []int{18}
+	return file_user_user_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *TransferRoomOwnershipResponse) GetError() *common.ErrorDetail {
@@ -1119,7 +1176,10 @@ const file_user_user_proto_rawDesc = "" +
 	"event_type\x18\x03 \x01(\x0e2\x13.user.RoomEventTypeR\teventType\x12\x19\n" +
 	"\bevent_id\x18\x04 \x01(\tR\aeventId\x128\n" +
 	"\ttimestamp\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\x19\n" +
-	"\x17NotifyRoomEventResponse\"\x17\n" +
+	"\x17NotifyRoomEventResponse\"m\n" +
+	"\x14RecentEventsDelivery\x12#\n" +
+	"\x04room\x18\x01 \x01(\v2\x0f.common.RoomRefR\x04room\x120\n" +
+	"\x06recent\x18\x02 \x01(\v2\x18.common.RecentRoomEventsR\x06recent\"\x17\n" +
 	"\x15GetJoinedRoomsRequest\"?\n" +
 	"\x16GetJoinedRoomsResponse\x12%\n" +
 	"\x05rooms\x18\x01 \x03(\v2\x0f.common.RoomRefR\x05rooms\"m\n" +
@@ -1162,7 +1222,7 @@ func file_user_user_proto_rawDescGZIP() []byte {
 }
 
 var file_user_user_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_user_user_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_user_user_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_user_user_proto_goTypes = []any{
 	(RoomEventType)(0),                    // 0: user.RoomEventType
 	(*PID)(nil),                           // 1: user.PID
@@ -1178,58 +1238,62 @@ var file_user_user_proto_goTypes = []any{
 	(*ForwardMessageResponse)(nil),        // 11: user.ForwardMessageResponse
 	(*NotifyRoomEventRequest)(nil),        // 12: user.NotifyRoomEventRequest
 	(*NotifyRoomEventResponse)(nil),       // 13: user.NotifyRoomEventResponse
-	(*GetJoinedRoomsRequest)(nil),         // 14: user.GetJoinedRoomsRequest
-	(*GetJoinedRoomsResponse)(nil),        // 15: user.GetJoinedRoomsResponse
-	(*SetRoomMemberRoleRequest)(nil),      // 16: user.SetRoomMemberRoleRequest
-	(*SetRoomMemberRoleResponse)(nil),     // 17: user.SetRoomMemberRoleResponse
-	(*TransferRoomOwnershipRequest)(nil),  // 18: user.TransferRoomOwnershipRequest
-	(*TransferRoomOwnershipResponse)(nil), // 19: user.TransferRoomOwnershipResponse
-	(*common.ErrorDetail)(nil),            // 20: common.ErrorDetail
-	(*timestamppb.Timestamp)(nil),         // 21: google.protobuf.Timestamp
-	(*common.RoomRef)(nil),                // 22: common.RoomRef
-	(*common.UserRef)(nil),                // 23: common.UserRef
+	(*RecentEventsDelivery)(nil),          // 14: user.RecentEventsDelivery
+	(*GetJoinedRoomsRequest)(nil),         // 15: user.GetJoinedRoomsRequest
+	(*GetJoinedRoomsResponse)(nil),        // 16: user.GetJoinedRoomsResponse
+	(*SetRoomMemberRoleRequest)(nil),      // 17: user.SetRoomMemberRoleRequest
+	(*SetRoomMemberRoleResponse)(nil),     // 18: user.SetRoomMemberRoleResponse
+	(*TransferRoomOwnershipRequest)(nil),  // 19: user.TransferRoomOwnershipRequest
+	(*TransferRoomOwnershipResponse)(nil), // 20: user.TransferRoomOwnershipResponse
+	(*common.ErrorDetail)(nil),            // 21: common.ErrorDetail
+	(*timestamppb.Timestamp)(nil),         // 22: google.protobuf.Timestamp
+	(*common.RoomRef)(nil),                // 23: common.RoomRef
+	(*common.UserRef)(nil),                // 24: common.UserRef
+	(*common.RecentRoomEvents)(nil),       // 25: common.RecentRoomEvents
 }
 var file_user_user_proto_depIdxs = []int32{
 	1,  // 0: user.RegisterConnectionRequest.requester_pid:type_name -> user.PID
-	20, // 1: user.RegisterConnectionResponse.error:type_name -> common.ErrorDetail
+	21, // 1: user.RegisterConnectionResponse.error:type_name -> common.ErrorDetail
 	1,  // 2: user.RegisterConnectionResponse.grain_pid:type_name -> user.PID
-	20, // 3: user.JoinRoomResponse.error:type_name -> common.ErrorDetail
-	20, // 4: user.LeaveRoomResponse.error:type_name -> common.ErrorDetail
-	21, // 5: user.SendMessageResponse.timestamp:type_name -> google.protobuf.Timestamp
-	20, // 6: user.SendMessageResponse.error:type_name -> common.ErrorDetail
-	22, // 7: user.ForwardMessageRequest.room:type_name -> common.RoomRef
-	23, // 8: user.ForwardMessageRequest.sender:type_name -> common.UserRef
-	21, // 9: user.ForwardMessageRequest.timestamp:type_name -> google.protobuf.Timestamp
-	22, // 10: user.NotifyRoomEventRequest.room:type_name -> common.RoomRef
-	23, // 11: user.NotifyRoomEventRequest.user:type_name -> common.UserRef
+	21, // 3: user.JoinRoomResponse.error:type_name -> common.ErrorDetail
+	21, // 4: user.LeaveRoomResponse.error:type_name -> common.ErrorDetail
+	22, // 5: user.SendMessageResponse.timestamp:type_name -> google.protobuf.Timestamp
+	21, // 6: user.SendMessageResponse.error:type_name -> common.ErrorDetail
+	23, // 7: user.ForwardMessageRequest.room:type_name -> common.RoomRef
+	24, // 8: user.ForwardMessageRequest.sender:type_name -> common.UserRef
+	22, // 9: user.ForwardMessageRequest.timestamp:type_name -> google.protobuf.Timestamp
+	23, // 10: user.NotifyRoomEventRequest.room:type_name -> common.RoomRef
+	24, // 11: user.NotifyRoomEventRequest.user:type_name -> common.UserRef
 	0,  // 12: user.NotifyRoomEventRequest.event_type:type_name -> user.RoomEventType
-	21, // 13: user.NotifyRoomEventRequest.timestamp:type_name -> google.protobuf.Timestamp
-	22, // 14: user.GetJoinedRoomsResponse.rooms:type_name -> common.RoomRef
-	20, // 15: user.SetRoomMemberRoleResponse.error:type_name -> common.ErrorDetail
-	20, // 16: user.TransferRoomOwnershipResponse.error:type_name -> common.ErrorDetail
-	2,  // 17: user.UserGrain.RegisterConnection:input_type -> user.RegisterConnectionRequest
-	4,  // 18: user.UserGrain.JoinRoom:input_type -> user.JoinRoomRequest
-	6,  // 19: user.UserGrain.LeaveRoom:input_type -> user.LeaveRoomRequest
-	8,  // 20: user.UserGrain.SendMessage:input_type -> user.SendMessageRequest
-	10, // 21: user.UserGrain.ForwardMessage:input_type -> user.ForwardMessageRequest
-	12, // 22: user.UserGrain.NotifyRoomEvent:input_type -> user.NotifyRoomEventRequest
-	14, // 23: user.UserGrain.GetJoinedRooms:input_type -> user.GetJoinedRoomsRequest
-	16, // 24: user.UserGrain.SetRoomMemberRole:input_type -> user.SetRoomMemberRoleRequest
-	18, // 25: user.UserGrain.TransferRoomOwnership:input_type -> user.TransferRoomOwnershipRequest
-	3,  // 26: user.UserGrain.RegisterConnection:output_type -> user.RegisterConnectionResponse
-	5,  // 27: user.UserGrain.JoinRoom:output_type -> user.JoinRoomResponse
-	7,  // 28: user.UserGrain.LeaveRoom:output_type -> user.LeaveRoomResponse
-	9,  // 29: user.UserGrain.SendMessage:output_type -> user.SendMessageResponse
-	11, // 30: user.UserGrain.ForwardMessage:output_type -> user.ForwardMessageResponse
-	13, // 31: user.UserGrain.NotifyRoomEvent:output_type -> user.NotifyRoomEventResponse
-	15, // 32: user.UserGrain.GetJoinedRooms:output_type -> user.GetJoinedRoomsResponse
-	17, // 33: user.UserGrain.SetRoomMemberRole:output_type -> user.SetRoomMemberRoleResponse
-	19, // 34: user.UserGrain.TransferRoomOwnership:output_type -> user.TransferRoomOwnershipResponse
-	26, // [26:35] is the sub-list for method output_type
-	17, // [17:26] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	22, // 13: user.NotifyRoomEventRequest.timestamp:type_name -> google.protobuf.Timestamp
+	23, // 14: user.RecentEventsDelivery.room:type_name -> common.RoomRef
+	25, // 15: user.RecentEventsDelivery.recent:type_name -> common.RecentRoomEvents
+	23, // 16: user.GetJoinedRoomsResponse.rooms:type_name -> common.RoomRef
+	21, // 17: user.SetRoomMemberRoleResponse.error:type_name -> common.ErrorDetail
+	21, // 18: user.TransferRoomOwnershipResponse.error:type_name -> common.ErrorDetail
+	2,  // 19: user.UserGrain.RegisterConnection:input_type -> user.RegisterConnectionRequest
+	4,  // 20: user.UserGrain.JoinRoom:input_type -> user.JoinRoomRequest
+	6,  // 21: user.UserGrain.LeaveRoom:input_type -> user.LeaveRoomRequest
+	8,  // 22: user.UserGrain.SendMessage:input_type -> user.SendMessageRequest
+	10, // 23: user.UserGrain.ForwardMessage:input_type -> user.ForwardMessageRequest
+	12, // 24: user.UserGrain.NotifyRoomEvent:input_type -> user.NotifyRoomEventRequest
+	15, // 25: user.UserGrain.GetJoinedRooms:input_type -> user.GetJoinedRoomsRequest
+	17, // 26: user.UserGrain.SetRoomMemberRole:input_type -> user.SetRoomMemberRoleRequest
+	19, // 27: user.UserGrain.TransferRoomOwnership:input_type -> user.TransferRoomOwnershipRequest
+	3,  // 28: user.UserGrain.RegisterConnection:output_type -> user.RegisterConnectionResponse
+	5,  // 29: user.UserGrain.JoinRoom:output_type -> user.JoinRoomResponse
+	7,  // 30: user.UserGrain.LeaveRoom:output_type -> user.LeaveRoomResponse
+	9,  // 31: user.UserGrain.SendMessage:output_type -> user.SendMessageResponse
+	11, // 32: user.UserGrain.ForwardMessage:output_type -> user.ForwardMessageResponse
+	13, // 33: user.UserGrain.NotifyRoomEvent:output_type -> user.NotifyRoomEventResponse
+	16, // 34: user.UserGrain.GetJoinedRooms:output_type -> user.GetJoinedRoomsResponse
+	18, // 35: user.UserGrain.SetRoomMemberRole:output_type -> user.SetRoomMemberRoleResponse
+	20, // 36: user.UserGrain.TransferRoomOwnership:output_type -> user.TransferRoomOwnershipResponse
+	28, // [28:37] is the sub-list for method output_type
+	19, // [19:28] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_user_user_proto_init() }
@@ -1243,7 +1307,7 @@ func file_user_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_user_user_proto_rawDesc), len(file_user_user_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   19,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

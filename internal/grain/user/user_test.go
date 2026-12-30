@@ -81,6 +81,11 @@ type fakeRoomClient struct {
 	defaultPost     *roompb.PostMessageResponse
 	defaultSetRole  *roompb.SetMemberRoleResponse
 	defaultTransfer *roompb.TransferOwnershipResponse
+
+	// recentCalls lists the rooms GetRecentEvents was asked for. recentFn supplies
+	// the response; without it every room reports no events.
+	recentCalls []string
+	recentFn    func(roomID id.RoomID, req *roompb.GetRecentEventsRequest) (*roompb.GetRecentEventsResponse, error)
 }
 
 // userRef groups a user's id and display name the way the production proto
@@ -200,6 +205,17 @@ func (f *fakeRoomClient) TransferOwnership(roomID id.RoomID, req *roompb.Transfe
 	return &roompb.TransferOwnershipResponse{}, nil
 }
 
+func (f *fakeRoomClient) GetRecentEvents(roomID id.RoomID, req *roompb.GetRecentEventsRequest) (*roompb.GetRecentEventsResponse, error) {
+	f.mu.Lock()
+	f.recentCalls = append(f.recentCalls, roomID.String())
+	fn := f.recentFn
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(roomID, req)
+	}
+	return &roompb.GetRecentEventsResponse{Recent: &commonpb.RecentRoomEvents{}}, nil
+}
+
 // recordingSender captures every fan-out call so tests can assert delivery
 // fan-out (count, recipients, payload identity).
 type recordingSender struct {
@@ -247,6 +263,7 @@ func newGrain(t *testing.T) *grainHarness {
 	g.SetRoomClient(rc)
 	sender := &recordingSender{}
 	g.SetSender(sender.Send())
+	g.UseSyncRecentEvents()
 	g.Init(fakeUserCtx("1"))
 	return &grainHarness{g: g, rooms: rc, sender: sender, watcher: &graintest.WatchRecorder{}}
 }
@@ -1058,6 +1075,7 @@ func TestGrain_ResolveSelf_SeedsNameAndDegradesGracefully(t *testing.T) {
 
 			g := &user.Grain{}
 			g.SetRoomClient(&fakeRoomClient{})
+			g.UseSyncRecentEvents()
 			if tt.directory != nil {
 				g.SetDirectory(tt.directory)
 			}

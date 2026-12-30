@@ -32,6 +32,14 @@ func (g *Grain) SetDirectory(d Directory) { g.directory = d }
 // hydrates the cache from the stub.
 func (g *Grain) SetJoinedRoomLoader(l JoinedRoomLoader) { g.joinedLoader = l }
 
+// UseSyncRecentEvents runs recent-event jobs inline with the grain's current
+// roomClient and sender, so unit tests observe deliveries deterministically and
+// Init does not spawn the production worker. Call after SetRoomClient and
+// SetSender and before Init.
+func (g *Grain) UseSyncRecentEvents() {
+	g.recent = &syncRecentEventsDispatcher{rooms: g.rooms, send: g.send}
+}
+
 // Self returns the UserRef the grain resolved for itself at activation, so
 // tests can assert the seeded display name and its identity fallbacks.
 func (g *Grain) Self() *commonpb.UserRef { return g.self }

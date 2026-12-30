@@ -53,6 +53,7 @@ func TestGrain_Init_HydratesJoinedRooms(t *testing.T) {
 	}}
 	g := &user.Grain{}
 	g.SetRoomClient(&fakeRoomClient{})
+	g.UseSyncRecentEvents()
 	g.SetJoinedRoomLoader(loader)
 	g.Init(fakeUserCtx("1"))
 
@@ -78,6 +79,7 @@ func TestGrain_Init_HydratesJoinedRooms(t *testing.T) {
 func TestGrain_Init_PanicsOnJoinedRoomsLoadError(t *testing.T) {
 	g := &user.Grain{}
 	g.SetRoomClient(&fakeRoomClient{})
+	g.UseSyncRecentEvents()
 	g.SetJoinedRoomLoader(stubJoinedRoomLoader{err: errors.New("db unreachable")})
 
 	defer func() {
