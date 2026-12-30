@@ -40,6 +40,8 @@ type GrainDeps struct {
 	Membership room.MembershipStore
 	// Messages is the Room grain's durable message store.
 	Messages room.MessageStore
+	// RecentEvents loads a Room grain's recent events when they are first read.
+	RecentEvents room.RecentEventLoader
 	// JoinedRooms hydrates each User grain's joined-rooms cache on activation.
 	JoinedRooms user.JoinedRoomLoader
 	// Sweeper runs the pending-account GC for the singleton maintenance grain.
@@ -48,14 +50,18 @@ type GrainDeps struct {
 
 // Kinds returns the grain kinds blabby hosts: the User grain (which seeds each
 // activation's display name and hydrates its joined rooms), the Room grain (which
-// hydrates its RoomRef and member set), and the singleton maintenance grain (which
-// runs periodic system jobs such as the pending-account sweep). Separated from
-// Build so a test can assert the registered kinds without standing up an actor
-// system.
+// hydrates its RoomRef and member set, and loads its recent events on demand), and
+// the singleton maintenance grain (which runs periodic system jobs such as the
+// pending-account sweep). Separated from Build so a test can assert the registered
+// kinds without standing up an actor system.
 func Kinds(deps GrainDeps) []*cluster.Kind {
 	return []*cluster.Kind{
 		user.NewKind(deps.Directory, user.WithJoinedRooms(deps.JoinedRooms)),
-		room.NewKind(deps.RoomLoader, room.WithMembership(deps.Membership), room.WithMessages(deps.Messages)),
+		room.NewKind(deps.RoomLoader,
+			room.WithMembership(deps.Membership),
+			room.WithMessages(deps.Messages),
+			room.WithRecentEvents(deps.RecentEvents),
+		),
 		maintenance.NewKind(deps.Sweeper),
 	}
 }

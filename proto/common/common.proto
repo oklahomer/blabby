@@ -1,6 +1,8 @@
 syntax = "proto3";
 package common;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "github.com/oklahomer/blabby/gen/common;commonpb";
 
 // ErrorDetail is the canonical business-error carrier for grain RPC
@@ -73,4 +75,38 @@ message JoinedRoomRef {
   string role = 2;
   int64 joined_at_unix_millis = 3;
   int64 metadata_version = 4;
+}
+
+// TimelineEvent is one durable room-timeline event: a chat message, or a member
+// joining or leaving.
+//
+// `event_id` is the decimal Snowflake id. `public_code` (the bare canonical user
+// code) and `display_name` identify the message's sender, or the member who
+// joined or left. `text` is set for messages only.
+message TimelineEvent {
+  // Kind is nested because the grain code generator emits a file that does not
+  // compile for a top-level enum in a proto file without a service.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_MESSAGE = 1;
+    KIND_MEMBER_JOINED = 2;
+    KIND_MEMBER_LEFT = 3;
+  }
+
+  string event_id = 1;
+  Kind kind = 2;
+  string public_code = 3;
+  string display_name = 4;
+  string text = 5;
+  google.protobuf.Timestamp timestamp = 6;
+}
+
+// RecentRoomEvents is the newest part of a room's timeline, newest first.
+//
+// An empty `events` means that the room has no events. A sender that could not
+// obtain the events leaves the whole message unset. `has_more` reports whether
+// the timeline holds an event older than the last one listed.
+message RecentRoomEvents {
+  repeated TimelineEvent events = 1;
+  bool has_more = 2;
 }

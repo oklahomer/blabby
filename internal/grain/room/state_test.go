@@ -3,7 +3,6 @@ package room
 import (
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/oklahomer/blabby/internal/domain"
 	"github.com/oklahomer/blabby/internal/id"
@@ -157,41 +156,5 @@ func TestRoomState_MemberIDs_Sorted(t *testing.T) {
 	got[0] = mustUserID(t, "777")
 	if !s.isMember(mustUserID(t, "1")) {
 		t.Errorf("snapshot mutation leaked into state")
-	}
-}
-
-func TestRoomState_RecordMessage_RingBufferBound(t *testing.T) {
-	s := newRoomState()
-	s.maxRecentMessages = 3
-	alice := mustUserID(t, "1")
-
-	for i := int64(1); i <= 5; i++ {
-		s.recordMessage(chatMessage{senderID: alice, text: "msg", timestamp: time.UnixMilli(i)})
-	}
-
-	if got := len(s.recentMessages); got != 3 {
-		t.Fatalf("len(recentMessages): got %d, want 3", got)
-	}
-
-	// Expect the three most-recent messages (timestamps 3, 4, 5) preserved
-	// in arrival order; oldest two evicted.
-	wantTS := []int64{3, 4, 5}
-	for i, msg := range s.recentMessages {
-		if got := msg.timestamp.UnixMilli(); got != wantTS[i] {
-			t.Errorf("recentMessages[%d].timestamp.UnixMilli(): got %d, want %d", i, got, wantTS[i])
-		}
-	}
-}
-
-func TestRoomState_RecordMessage_BelowBound(t *testing.T) {
-	s := newRoomState()
-	s.maxRecentMessages = 10
-
-	for i := int64(1); i <= 4; i++ {
-		s.recordMessage(chatMessage{timestamp: time.UnixMilli(i)})
-	}
-
-	if got := len(s.recentMessages); got != 4 {
-		t.Errorf("len(recentMessages): got %d, want 4", got)
 	}
 }

@@ -314,12 +314,13 @@ func newDatabaseDeps(t *testing.T, pool *pgxpool.Pool, member int) GrainDeps {
 	}
 
 	return GrainDeps{
-		Directory:   user.NewRepoDirectory(pool),
-		RoomLoader:  room.NewRoomRepoLoader(pool),
-		Membership:  room.NewMembershipStore(pool, manager),
-		Messages:    room.NewMessageStore(pool, manager),
-		JoinedRooms: user.NewJoinedRoomLoader(pool),
-		Sweeper:     sweeper,
+		Directory:    user.NewRepoDirectory(pool),
+		RoomLoader:   room.NewRoomRepoLoader(pool),
+		Membership:   room.NewMembershipStore(pool, manager),
+		Messages:     room.NewMessageStore(pool, manager),
+		RecentEvents: room.NewRecentEventLoader(pool),
+		JoinedRooms:  user.NewJoinedRoomLoader(pool),
+		Sweeper:      sweeper,
 	}
 }
 

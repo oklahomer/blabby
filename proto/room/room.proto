@@ -83,6 +83,20 @@ message TransferOwnershipResponse {
   common.ErrorDetail error = 1;
 }
 
+// GetRecentEventsRequest asks for the room's recent events on behalf of the
+// member `user_id`.
+message GetRecentEventsRequest {
+  string user_id = 1;
+}
+
+// GetRecentEventsResponse carries the room's recent events. A nil error indicates
+// success, and `recent` is then always set. A populated error indicates failure.
+// See ADR-013.
+message GetRecentEventsResponse {
+  common.ErrorDetail error = 1;
+  common.RecentRoomEvents recent = 2;
+}
+
 // RoomGrain defines the Room virtual actor service.
 service RoomGrain {
   rpc Join(JoinRequest) returns (JoinResponse);
@@ -93,4 +107,7 @@ service RoomGrain {
   // method indexes of the existing calls never shift.
   rpc SetMemberRole(SetMemberRoleRequest) returns (SetMemberRoleResponse);
   rpc TransferOwnership(TransferOwnershipRequest) returns (TransferOwnershipResponse);
+
+  // Queries
+  rpc GetRecentEvents(GetRecentEventsRequest) returns (GetRecentEventsResponse);
 }

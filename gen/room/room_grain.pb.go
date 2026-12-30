@@ -66,6 +66,7 @@ type RoomGrain interface {
 	PostMessage(req *PostMessageRequest, ctx cluster.GrainContext) (*PostMessageResponse, error)
 	SetMemberRole(req *SetMemberRoleRequest, ctx cluster.GrainContext) (*SetMemberRoleResponse, error)
 	TransferOwnership(req *TransferOwnershipRequest, ctx cluster.GrainContext) (*TransferOwnershipResponse, error)
+	GetRecentEvents(req *GetRecentEventsRequest, ctx cluster.GrainContext) (*GetRecentEventsResponse, error)
 }
 
 // RoomGrainGrainClient holds the base data for the RoomGrainGrain
@@ -209,6 +210,33 @@ func (g *RoomGrainGrainClient) TransferOwnership(r *TransferOwnershipRequest, op
 	}
 }
 
+// GetRecentEvents requests the execution on to the cluster with CallOptions
+func (g *RoomGrainGrainClient) GetRecentEvents(r *GetRecentEventsRequest, opts ...cluster.GrainCallOption) (*GetRecentEventsResponse, error) {
+	if g.cluster.Config.RequestLog {
+		g.cluster.Logger().Info("Requesting", slog.String("identity", g.Identity), slog.String("kind", "RoomGrain"), slog.String("method", "GetRecentEvents"), slog.Any("request", r))
+	}
+	bytes, err := proto.Marshal(r)
+	if err != nil {
+		return nil, err
+	}
+	reqMsg := &cluster.GrainRequest{MethodIndex: 5, MessageData: bytes}
+	resp, err := g.cluster.Request(g.Identity, "RoomGrain", reqMsg, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("error request: %w", err)
+	}
+	switch msg := resp.(type) {
+	case *GetRecentEventsResponse:
+		return msg, nil
+	case *cluster.GrainErrorResponse:
+		if msg == nil {
+			return nil, nil
+		}
+		return nil, msg
+	default:
+		return nil, fmt.Errorf("unknown response type %T", resp)
+	}
+}
+
 // RoomGrainActor represents the actor structure
 type RoomGrainActor struct {
 	ctx     cluster.GrainContext
@@ -331,6 +359,26 @@ func (a *RoomGrainActor) Receive(ctx actor.Context) {
 			}
 
 			r0, err := a.inner.TransferOwnership(req, a.ctx)
+			if err != nil {
+				resp := cluster.FromError(err)
+				ctx.Respond(resp)
+				return
+			}
+			ctx.Respond(r0)
+		case 5:
+			req := &GetRecentEventsRequest{}
+			err := proto.Unmarshal(msg.MessageData, req)
+			if err != nil {
+				ctx.Logger().Error("[Grain] GetRecentEvents(GetRecentEventsRequest) proto.Unmarshal failed.", slog.Any("error", err))
+				resp := cluster.NewGrainErrorResponse(cluster.ErrorReason_INVALID_ARGUMENT, err.Error()).
+					WithMetadata(map[string]string{
+						"argument": req.String(),
+					})
+				ctx.Respond(resp)
+				return
+			}
+
+			r0, err := a.inner.GetRecentEvents(req, a.ctx)
 			if err != nil {
 				resp := cluster.FromError(err)
 				ctx.Respond(resp)

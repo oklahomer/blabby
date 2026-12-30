@@ -52,10 +52,12 @@ const (
 	eventRoomFanoutSupervision         = "room.fanout.supervision"
 	eventRoomActivationRejected        = "room.activation.rejected"
 	eventRoomMembershipWriteFailed     = "room.membership.write_failed"
+	eventRoomRecentEventsReadRejected  = "room.recent_events.read_rejected"
+	eventRoomRecentEventsLoadFailed    = "room.recent_events.load_failed"
 )
 
 // passivationTimeout is the receive-timeout the Room kind passivates on. It is
-// longer than the User grain's because the Room holds the recent-message buffer.
+// longer than the User grain's because the Room holds the room's recent events.
 const passivationTimeout = 5 * time.Minute
 
 // userNotifier abstracts the User grain client surface used for fan-out so
@@ -100,6 +102,7 @@ type Grain struct {
 	loader     RoomLoader
 	membership MembershipStore
 	messages   MessageStore
+	recent     RecentEventLoader
 	notifier   userNotifier
 	now        func() time.Time
 	fanout     fanoutDispatcher
@@ -118,6 +121,7 @@ type kindConfig struct {
 	loader     RoomLoader
 	membership MembershipStore
 	messages   MessageStore
+	recent     RecentEventLoader
 }
 
 // WithMembership injects the DB-authoritative membership store. Production wires
@@ -132,6 +136,13 @@ func WithMembership(store MembershipStore) Option {
 // durability), mirroring WithMembership's convention for unit tests.
 func WithMessages(store MessageStore) Option {
 	return func(c *kindConfig) { c.messages = store }
+}
+
+// WithRecentEvents injects the loader for the room's recent events. Production
+// wires it (via clusterboot); a grain built without it holds only the events it
+// records after the first read.
+func WithRecentEvents(loader RecentEventLoader) Option {
+	return func(c *kindConfig) { c.recent = loader }
 }
 
 // NewKind registers Room grain with a proto.actor cluster, returning a
@@ -151,7 +162,7 @@ func NewKind(loader RoomLoader, opts ...Option) *cluster.Kind {
 		opt(&cfg)
 	}
 	return roompb.NewRoomGrainKind(func() roompb.RoomGrain {
-		return &Grain{loader: cfg.loader, membership: cfg.membership, messages: cfg.messages}
+		return &Grain{loader: cfg.loader, membership: cfg.membership, messages: cfg.messages, recent: cfg.recent}
 	}, passivationTimeout,
 		actor.WithReceiverMiddleware(middleware.GrainLogging(roomGrainKind)),
 		// Govern the fan-out worker child: protoactor resolves a child's
@@ -186,6 +197,8 @@ func (g *Grain) Init(ctx cluster.GrainContext) {
 	// Seed the member cache from the source of truth before any collaborators
 	// are created, so a transient load failure panics the activation (re-tried
 	// by the supervisor) rather than serving a room with a partial member set.
+	// The recent events are optional and wait for their first reader, so a
+	// timeline that cannot be read does not make the room unusable.
 	g.loadMembers()
 
 	if g.now == nil {
@@ -272,7 +285,22 @@ func (g *Grain) loadMembers() {
 	}
 }
 
-// Terminate is a passivation hook; membership is DB-authoritative and reloaded
+// loadRecentEvents reads the room's recent events from the timeline. With no
+// loader wired the window starts empty.
+func (g *Grain) loadRecentEvents() error {
+	if g.recent == nil {
+		g.state.setRecent(RecentEvents{})
+		return nil
+	}
+	recent, err := g.recent.LoadRecentEvents(context.Background(), g.state.roomRef().ID(), recentEventLimit)
+	if err != nil {
+		return err
+	}
+	g.state.setRecent(recent)
+	return nil
+}
+
+// Terminate is a passivation hook; durable state is DB-authoritative and reloaded
 // on the next activation, so there is nothing to flush here.
 func (g *Grain) Terminate(_ cluster.GrainContext) {}
 
@@ -333,6 +361,9 @@ func (g *Grain) Join(req *roompb.JoinRequest, ctx cluster.GrainContext) (*roompb
 	}
 
 	g.state.addMember(joiner)
+	g.state.addRecent(persistence.TimelineEntry{
+		ID: evt.ID, Kind: persistence.EntryMemberJoined, User: timelineUser(joiner), OccurredAt: evt.OccurredAt,
+	})
 	recipients := g.state.memberIDs()
 	slog.Info(eventRoomMemberJoined,
 		"grain_type", ctx.Kind(),
@@ -404,6 +435,9 @@ func (g *Grain) Leave(req *roompb.LeaveRequest, ctx cluster.GrainContext) (*room
 	// leaver carries the cached display name for labeling.
 	recipients := g.state.memberIDs()
 	g.state.removeMember(userID)
+	g.state.addRecent(persistence.TimelineEntry{
+		ID: evt.ID, Kind: persistence.EntryMemberLeft, User: timelineUser(leaver), OccurredAt: evt.OccurredAt,
+	})
 	slog.Info(eventRoomMemberLeft,
 		"grain_type", ctx.Kind(),
 		"grain_id", ctx.Identity(),
@@ -437,6 +471,7 @@ func (g *Grain) recordMessage(ctx cluster.GrainContext, author id.UserID, text s
 			"user_id", author,
 			"error", err,
 		)
+		g.state.invalidateRecent()
 		return MessageEvent{}, err
 	}
 	return evt, nil
@@ -458,6 +493,7 @@ func (g *Grain) recordJoin(ctx cluster.GrainContext, joiner domain.UserRef) (Mem
 			"transition", "join",
 			"error", err,
 		)
+		g.state.invalidateRecent()
 		return MembershipEvent{}, err
 	}
 	return evt, nil
@@ -483,6 +519,7 @@ func (g *Grain) recordLeave(ctx cluster.GrainContext, leaver domain.UserRef) (Me
 			"transition", "leave",
 			"error", err,
 		)
+		g.state.invalidateRecent()
 		return MembershipEvent{}, err
 	}
 	return evt, nil
@@ -548,7 +585,7 @@ func (g *Grain) PostMessage(req *roompb.PostMessageRequest, ctx cluster.GrainCon
 	}
 
 	// Fail-closed: every state change — the roster's display-name refresh, the
-	// recent-message cache, the fan-out — happens only once the message is
+	// recent events, the fan-out — happens only once the message is
 	// durable. Without a store (memory-only unit tests) the grain clock stands
 	// in for the DB's occurred_at.
 	evt, err := g.recordMessage(ctx, userID, text)
@@ -565,10 +602,8 @@ func (g *Grain) PostMessage(req *roompb.PostMessageRequest, ctx cluster.GrainCon
 	// Refresh the cached name from the value carried on this message, so the
 	// room's roster reflects the sender's current display name.
 	g.state.refreshMember(sender)
-	g.state.recordMessage(chatMessage{
-		senderID:  userID,
-		text:      text,
-		timestamp: timestamp,
+	g.state.addRecent(persistence.TimelineEntry{
+		ID: evt.ID, Kind: persistence.EntryMessage, User: timelineUser(sender), Text: text, OccurredAt: evt.OccurredAt,
 	})
 
 	recipients := g.state.memberIDs()
@@ -590,6 +625,51 @@ func (g *Grain) PostMessage(req *roompb.PostMessageRequest, ctx cluster.GrainCon
 	g.fanOutForward(ctx, recipients, payload, "PostMessage.fanout")
 
 	return &roompb.PostMessageResponse{Timestamp: timestamppb.New(timestamp)}, nil
+}
+
+// GetRecentEvents returns the room's recent events to a current member. It
+// answers from memory, except on the first read of an activation and after a failed
+// write, when it first loads them from the timeline.
+func (g *Grain) GetRecentEvents(req *roompb.GetRecentEventsRequest, ctx cluster.GrainContext) (*roompb.GetRecentEventsResponse, error) {
+	if !g.state.isLoaded() {
+		slog.Warn(eventRoomRecentEventsReadRejected,
+			"grain_type", ctx.Kind(),
+			"grain_id", ctx.Identity(),
+			"reason", errcode.RoomNotFound.Status(),
+		)
+		return recentErr(errcode.RoomNotFound, "room not found"), nil
+	}
+	userID, err := id.ParseUserID(req.GetUserId())
+	if err != nil {
+		slog.Warn(eventRoomRecentEventsReadRejected,
+			"grain_type", ctx.Kind(),
+			"grain_id", ctx.Identity(),
+			"user_id", req.GetUserId(),
+			"reason", errcode.InvalidRequest.Status(),
+		)
+		return recentErr(errcode.InvalidRequest, "user_id is required"), nil
+	}
+	if !g.state.isMember(userID) {
+		slog.Warn(eventRoomRecentEventsReadRejected,
+			"grain_type", ctx.Kind(),
+			"grain_id", ctx.Identity(),
+			"user_id", userID,
+			"reason", errcode.RoomNotMember.Status(),
+		)
+		return recentErr(errcode.RoomNotMember, "not a member of this room"), nil
+	}
+
+	if g.state.needsRecentLoad() {
+		if err := g.loadRecentEvents(); err != nil {
+			slog.Error(eventRoomRecentEventsLoadFailed,
+				"grain_type", ctx.Kind(),
+				"grain_id", ctx.Identity(),
+				"error", err,
+			)
+			return recentErr(errcode.InternalError, "failed to load recent events"), nil
+		}
+	}
+	return &roompb.GetRecentEventsResponse{Recent: buildRecentRoomEvents(*g.state.recent)}, nil
 }
 
 // fanOutNotify hands a NotifyRoomEvent fan-out job to the grain's fan-out
@@ -660,6 +740,12 @@ func leaveErr(code errcode.Code, msg string) *roompb.LeaveResponse {
 
 func postErr(code errcode.Code, msg string) *roompb.PostMessageResponse {
 	return &roompb.PostMessageResponse{
+		Error: &commonpb.ErrorDetail{Code: code.Int32(), Status: code.Status(), Message: msg},
+	}
+}
+
+func recentErr(code errcode.Code, msg string) *roompb.GetRecentEventsResponse {
+	return &roompb.GetRecentEventsResponse{
 		Error: &commonpb.ErrorDetail{Code: code.Int32(), Status: code.Status(), Message: msg},
 	}
 }

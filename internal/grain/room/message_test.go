@@ -94,9 +94,6 @@ func TestGrain_PostMessage_PersistsAndUsesEventTimestamp(t *testing.T) {
 			t.Errorf("forwardCalls[%d].Timestamp = %v, want %v", i, c.Timestamp, evt.OccurredAt)
 		}
 	}
-	if got := g.RecentMessageCount(); got != 1 {
-		t.Errorf("RecentMessageCount: got %d, want 1", got)
-	}
 }
 
 func TestGrain_PostMessage_WriteFailureFailsClosed(t *testing.T) {
@@ -114,8 +111,5 @@ func TestGrain_PostMessage_WriteFailureFailsClosed(t *testing.T) {
 	// exist anywhere if it is not durable.
 	if len(notifier.forwardCalls) != 0 {
 		t.Errorf("forwardCalls: got %d, want 0", len(notifier.forwardCalls))
-	}
-	if got := g.RecentMessageCount(); got != 0 {
-		t.Errorf("RecentMessageCount: got %d, want 0", got)
 	}
 }

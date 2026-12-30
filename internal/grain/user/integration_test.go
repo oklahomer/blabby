@@ -68,6 +68,9 @@ func (s *stubRoomGrain) SetMemberRole(*roompb.SetMemberRoleRequest, cluster.Grai
 func (s *stubRoomGrain) TransferOwnership(*roompb.TransferOwnershipRequest, cluster.GrainContext) (*roompb.TransferOwnershipResponse, error) {
 	return &roompb.TransferOwnershipResponse{}, nil
 }
+func (s *stubRoomGrain) GetRecentEvents(*roompb.GetRecentEventsRequest, cluster.GrainContext) (*roompb.GetRecentEventsResponse, error) {
+	return &roompb.GetRecentEventsResponse{Recent: &commonpb.RecentRoomEvents{}}, nil
+}
 
 // TestUserGrain_Integration_RoutesCommandsThroughCluster drives the full
 // User grain command surface through the generated cluster client. Uses
