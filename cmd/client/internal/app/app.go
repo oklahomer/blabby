@@ -42,6 +42,7 @@ type Model struct {
 
 	// pane state
 	roomsState    rooms.State
+	roomList      roomListLoad
 	mainviewState mainview.State
 	infoState     info.State
 
@@ -291,7 +292,7 @@ func (m Model) handleKey(k tea.KeyMsg) (Model, tea.Cmd) {
 		case rooms.OutcomeRetryLoad:
 			m.roomsState.Loading = true
 			m.roomsState.LoadError = ""
-			return m, api.LoadJoinedRoomsCmd(m.httpClient, m.server.String(), m.token, m.sessionGeneration, api.DefaultRoomCallTimeout)
+			return m.loadRoomList()
 		case rooms.OutcomeLeaveRoom:
 			id := nextState.ActiveID()
 			if id == "" {
@@ -486,6 +487,7 @@ func (m Model) resetSession() (Model, string) {
 	m.nameForID = nil
 	m.mainviewState.RoomLabel = ""
 	m.roomsState = rooms.State{}
+	m.roomList = roomListLoad{}
 	m.connected = false
 	m.messages = nil
 	m.histories = nil

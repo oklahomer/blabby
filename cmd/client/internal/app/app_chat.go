@@ -84,7 +84,10 @@ func (m Model) updateChat(msg tea.Msg) (Model, tea.Cmd, bool) {
 		// server sent malformed or without an event id. A scrolled-up view
 		// is re-anchored so an inbound frame does not slide it.
 		oldActive := m.activeLines()
-		var cmd tea.Cmd
+		// The user's own joined and left frames, and recent events for a room that is
+		// not listed, can stem from another device. They update the room list, but
+		// never open a room here.
+		var cmd, listCmd tea.Cmd
 		switch v.Type {
 		case "message":
 			if cm, ok := api.DecodeChatMessage(v.Raw); ok {
@@ -104,17 +107,22 @@ func (m Model) updateChat(msg tea.Msg) (Model, tea.Cmd, bool) {
 				if rejoined && me.RoomID == m.activeRoomID {
 					m, cmd = m.beginBackfill(me.RoomID)
 				}
-				// Nothing newer than the user's leave arrives unless they are back
-				// in the room, so a newer event means a late frame. Events posted
-				// from here on are missed, even if the frames of a later join are
-				// lost, so the history must be read again then.
-				if own && me.Kind == api.MemberLeft && isNewest(m.messages[me.RoomID], me.EventID) {
-					m = m.forgetRoom(me.RoomID, me.EventID)
+				if own {
+					// Nothing newer than the user's leave arrives unless they are
+					// back in the room, so a newer event means a late frame. Events
+					// posted from here on are missed, even if the frames of a later
+					// join are lost, so the history must be read again then.
+					if me.Kind == api.MemberLeft && isNewest(m.messages[me.RoomID], me.EventID) {
+						m = m.closeRoom(me.RoomID)
+						m = m.forgetRoom(me.RoomID, me.EventID)
+					}
+					m, listCmd = m.syncRoomList(me.RoomID, me.Kind == api.MemberJoined)
 				}
 			}
 		case "recent_events":
 			if re, ok := api.DecodeRecentEvents(v.Raw); ok {
 				m = m.mergeRecentEvents(re.RoomID, re.Recent)
+				m, listCmd = m.syncRoomList(re.RoomID, true)
 			}
 		case "error":
 			if ef, ok := api.DecodeErrorFrame(v.Raw); ok {
@@ -122,7 +130,7 @@ func (m Model) updateChat(msg tea.Msg) (Model, tea.Cmd, bool) {
 			}
 		}
 		m = m.reanchor(oldActive)
-		return m, cmd, true
+		return m, tea.Batch(cmd, listCmd), true
 
 	case api.SendMessageSucceeded:
 		if m.token == "" || m.conn == nil || v.Generation != m.sessionGeneration {

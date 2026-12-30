@@ -65,6 +65,8 @@ func (m Model) updateSession(msg tea.Msg) (Model, tea.Cmd, bool) {
 		m.connected = true
 		m.messages = map[string][]mainview.Message{}
 		m.composer = newComposer(composerWidth(m.width, m.height))
+		var listCmd tea.Cmd
+		m, listCmd = m.loadRoomList()
 		return m, tea.Batch(
 			api.ReadLoopCmd(api.ReadLoopRequest{
 				Context:    m.ctx,
@@ -72,7 +74,7 @@ func (m Model) updateSession(msg tea.Msg) (Model, tea.Cmd, bool) {
 				Conn:       m.conn,
 				Generation: m.sessionGeneration,
 			}),
-			api.LoadJoinedRoomsCmd(m.httpClient, m.server.String(), m.token, m.sessionGeneration, api.DefaultRoomCallTimeout),
+			listCmd,
 		), true
 
 	case api.LoginRejected:
