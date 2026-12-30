@@ -1,7 +1,7 @@
 # ADR-005: Unconditional fan-out — why Room grain sends to all members regardless of connection state
 
 - **Status:** Accepted
-- **Date:** 2026-06-13
+- **Date:** 2026-12-29
 - **Related:** [ADR-004](adr-004-message-routing-through-user-grain.md), [ADR-015](adr-015-command-query-vs-notification.md), [ADR-017](adr-017-supervision-strategy.md)
 
 ## Context
@@ -62,7 +62,7 @@ handling by [ADR-017](adr-017-supervision-strategy.md).
 
 ### Positive
 
-- **Room state stays minimal and slow-changing.** Members and recent messages
+- **Room state stays minimal and slow-changing.** Members and recent events
   only — nothing that mutates on connection churn. The grain's hot path never
   consults connectivity.
 - **No stale-presence bugs by construction.** A policy that never filters

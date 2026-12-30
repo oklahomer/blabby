@@ -1,8 +1,8 @@
 # ADR-002: Client protocol — why HTTP for commands and queries, WebSocket for events, both JSON
 
 - **Status:** Accepted
-- **Date:** 2026-06-13
-- **Related:** [ADR-003](adr-003-websocket-authentication.md), [ADR-009](adr-009-error-response-format.md), [ADR-015](adr-015-command-query-vs-notification.md), [ADR-016](adr-016-gateway-backend-tier-separation.md)
+- **Date:** 2026-12-29
+- **Related:** [ADR-003](adr-003-websocket-authentication.md), [ADR-008](adr-008-no-redis.md), [ADR-009](adr-009-error-response-format.md), [ADR-015](adr-015-command-query-vs-notification.md), [ADR-016](adr-016-gateway-backend-tier-separation.md)
 
 ## Context
 
@@ -45,10 +45,21 @@ never crosses the client boundary.**
   the room.
 - **Events arrive on `GET /ws`** (`internal/gateway/handler_ws.go`), a
   persistent WebSocket carrying JSON frames typed by a `type` field
-  (`message`, `joined`, `left`, `error`, the auth handshake frames, and the
-  `ping`/`pong` heartbeat pair behind the connection actor's
+  (`message`, `joined`, `left`, `recent_events`, `error`, the auth handshake
+  frames, and the `ping`/`pong` heartbeat pair behind the connection actor's
   `WithAppHeartbeat` option). Outbound frame encoding lives in
   `internal/actor/connection/encoder.go`, inbound decoding in `decoder.go`.
+- **A client receives a room's recent events without asking.** After `auth_ok`, the
+  server sends one `recent_events` frame per joined room to the new connection. When
+  the user joins a room, it sends that room's frame to every connection of the user,
+  after the `joined` frame and before the live messages that follow. The response to
+  `PUT /rooms/{id}/membership` carries no events, so the device that asked and the
+  user's other devices learn of the join in the same way. The frame uses the event
+  shape of `GET /rooms/{id}/events`, newest first, with a `next` cursor that the
+  client passes to that endpoint as `before`. An empty `events` list means that the
+  room has no events. A missing frame means that the server could not obtain them,
+  and a client that holds no recent events for the room reads the history endpoint
+  when it opens the room.
 - **The gateway is the translation boundary** ([ADR-016](adr-016-gateway-backend-tier-separation.md)):
   JSON is parsed into Protobuf before anything enters the actor system, and
   grain responses are rendered back to JSON. JSON field names are
@@ -57,9 +68,8 @@ never crosses the client boundary.**
 The split mirrors the internal command/notification distinction of
 [ADR-015](adr-015-command-query-vs-notification.md): interactions whose
 result the caller awaits ride request/response HTTP; announcements ride the
-push channel. A client never learns about new messages from a command
-response — even its own send is rendered when the echo arrives on the
-WebSocket.
+push channel. A client never renders its own send from the command response; the
+message appears when its echo arrives on the WebSocket.
 
 The membership resource is an adapter at the User-grain routing boundary;
 the Room grain's internal `Join`/`Leave` protocol remains action-oriented.

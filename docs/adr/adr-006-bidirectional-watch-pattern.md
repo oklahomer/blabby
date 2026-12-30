@@ -1,8 +1,8 @@
 # ADR-006: Bidirectional watch pattern — why both sides watch each other for self-healing
 
 - **Status:** Accepted
-- **Date:** 2026-07-12
-- **Related:** [ADR-012](adr-012-watch-based-connection-lifecycle.md), [ADR-001](adr-001-grain-topology.md)
+- **Date:** 2026-12-29
+- **Related:** [ADR-012](adr-012-watch-based-connection-lifecycle.md), [ADR-001](adr-001-grain-topology.md), [ADR-008](adr-008-no-redis.md)
 
 ## Context
 
@@ -50,6 +50,12 @@ primitive, and each survivor knows exactly one repair action.**
 - Re-registration uses the existing idempotent register path; watch eviction
   on the grain side (ADR-012) is unchanged. Each direction heals
   independently, with no coordination between them.
+- A re-registration also makes the User grain send the recent events of every joined
+  room to that connection ([ADR-008](adr-008-no-redis.md)), as a first registration
+  does. The repeat is deliberate: deliveries may have been lost while no activation
+  held the connection. The client drops the events it already has by event ID.
+  Passivation ends an activation too, so an idle connection gets the repeat each time
+  its User grain passivates, about every two minutes.
 - The silent-delivery-loss window is one death-watch propagation delay plus
   one re-register round trip, rather than "until the client happens to
   reconnect".
@@ -77,7 +83,8 @@ primitive, and each survivor knows exactly one repair action.**
   fresh-watch discipline.
 - **Re-registration storms are possible.** A node loss kills many activations
   at once; every affected connection re-registers near-simultaneously, and
-  each re-registration reactivates a grain. Acceptable at current scale;
+  each re-registration reactivates the User grain and the Room grains of its joined
+  rooms. Acceptable at current scale;
   jitter is worth adding only if measurement shows thundering herds.
 - **A second moving part per session.** Each connection carries watch state
   and a repair path that must be reasoned about alongside the auth and pump

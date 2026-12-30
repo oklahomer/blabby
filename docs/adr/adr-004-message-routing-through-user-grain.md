@@ -57,6 +57,16 @@ Inbound (deliveries):
   grain then forwards to every registered connection PID it currently holds
   (`internal/grain/user/state.go`'s connection set, kept honest per
   [ADR-012](adr-012-watch-based-connection-lifecycle.md)).
+- Recent events take the same path in the other direction: the User grain asks each
+  Room grain for them ([ADR-008](adr-008-no-redis.md)). After a registration, it sends
+  them to the connection that registered and to no other, because the user's other
+  connections already hold theirs. After a join, it sends them to every registered
+  connection, because none of them holds the events of a room that the user has just
+  joined. The trigger is the Room grain's notification of the user's own join: the
+  User grain forwards it, and then asks for the recent events. A join that produces no
+  notification, because the user is a member already, asks for them in the `JoinRoom`
+  call if the User grain does not know the room yet. That happens after a room
+  creation, and when an earlier response was lost.
 
 The User grain is therefore the user's *agent*: the one stable,
 cluster-addressable representative that holds the user's connections and joined

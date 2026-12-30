@@ -8,7 +8,7 @@
 
 State in this system is sharded by domain identity: each User grain owns one
 user's facts (connection set, joined rooms), each Room grain owns one room's
-facts (member set, recent messages) — see
+facts (member set, recent events) — see
 [ADR-001](adr-001-grain-topology.md). Some domain facts, however, span two
 grains. "alice is a member of general" exists twice: in
 `general`'s member set (`internal/grain/room/state.go`) and in `alice`'s
@@ -109,7 +109,7 @@ Concretely:
   journal ([ADR-007](adr-007-database-authoritative-persistence.md)), independent of
   this cross-grain window.
 - **The divergence window is narrow, not the whole session.** Reactivation
-  restores membership and history from the store, so it no longer forgets them;
+  restores membership and a room's recent events from the store;
   what can still diverge is a cross-grain fact mid-flight, until a later command
   re-aligns the two. The consistency model — converge, don't coordinate — stays the
   same.

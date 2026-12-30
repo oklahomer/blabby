@@ -1,7 +1,7 @@
 # ADR-017: Supervision policy for non-grain actors
 
 - **Status:** Accepted
-- **Date:** 2026-06-08
+- **Date:** 2026-12-29
 - **Related:** [ADR-001](adr-001-grain-topology.md), [ADR-012](adr-012-watch-based-connection-lifecycle.md), [ADR-015](adr-015-command-query-vs-notification.md), [ADR-021](adr-021-scheduled-maintenance-jobs.md)
 
 ## Context
@@ -20,6 +20,9 @@ The non-grain actors this system supervises answer that question differently:
 - A Room grain's **fan-out worker** is stateless. A new instance can continue
   processing later jobs from the same mailbox, so it is rebuildable *and* still
   useful after a restart.
+- A User grain's **recent-event worker** is stateless. It fetches the recent events of
+  a joined room and sends them to a newly registered connection. Like the fan-out
+  worker, a new instance can continue with later jobs.
 - A maintenance grain's **sweep worker** is rebuildable but one-shot: it exists
   to run a single sweep and reply. A restarted instance has already consumed its
   one job and would sit idle — so, unlike the fan-out worker, a rebuild buys
@@ -84,6 +87,14 @@ could be sent to a terminating child.
 Expected per-recipient errors do not cause a restart. `runNotify` and
 `runForward` log them and continue with the remaining recipients.
 
+### Restart the User grain's recent-event worker
+
+The recent-event worker maps to **Restart** without a budget, for the reasons given
+for the fan-out worker. Each job covers one room and one connection. If it panics, the
+job is dropped, and a client that holds no recent events for the room reads its
+history instead ([ADR-002](adr-002-client-protocol.md)). A room that cannot be read is an expected
+error: the worker logs it and continues with the next job.
+
 ### Stop the maintenance sweep worker
 
 The maintenance grain's sweep worker maps to **Stop**, applied by a one-for-one
@@ -127,6 +138,7 @@ the job — whereas a restarted-but-idle worker would leave the future waiting.
 
 - Grain activations remain governed by the cluster runtime. The custom
   strategies govern only the non-grain children — the Room grain's fan-out
-  worker and the maintenance grain's sweep worker.
+  worker, the User grain's recent-event worker, and the maintenance grain's sweep
+  worker.
 - Resume and Escalate remain available through the decorator but are not part
-  of the current connection or Room worker policies.
+  of the current policies.

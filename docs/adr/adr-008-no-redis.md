@@ -1,8 +1,8 @@
 # ADR-008: No Redis — why grain memory hydrated from the store replaces a cache tier
 
 - **Status:** Accepted
-- **Date:** 2026-12-29
-- **Related:** [ADR-007](adr-007-database-authoritative-persistence.md), [ADR-010](adr-010-eventual-consistency-model.md), [ADR-005](adr-005-unconditional-fan-out.md)
+- **Date:** 2026-12-30
+- **Related:** [ADR-007](adr-007-database-authoritative-persistence.md), [ADR-010](adr-010-eventual-consistency-model.md), [ADR-005](adr-005-unconditional-fan-out.md), [ADR-002](adr-002-client-protocol.md), [ADR-006](adr-006-bidirectional-watch-pattern.md)
 
 ## Context
 
@@ -15,8 +15,8 @@ cold starts).
 The actor model changes the premise that makes a cache tier necessary. A virtual
 actor *is* a memory-resident, single-writer representation of one entity's hot
 state, activated on demand and addressable from anywhere in the cluster
-([ADR-001](adr-001-grain-topology.md)). A Room grain holds its member set and a
-bounded recent-message window in memory (`internal/grain/room/state.go`); a User
+([ADR-001](adr-001-grain-topology.md)). A Room grain holds its member set and the
+room's most recent timeline events in memory (`internal/grain/room/state.go`); a User
 grain holds its connection set and joined rooms (`internal/grain/user/state.go`).
 Reads served by a grain are answered from process memory, serialized with the writes
 that produce them.
@@ -32,17 +32,29 @@ store-of-record usually triggers.
 **No. A grain's in-memory state is a working copy hydrated from the authoritative
 store, and it is also the read path for hot state — there is no separate cache tier,
 in any phase. Reads that need hot state ask the grain; reads that need the room
-catalogue, or history beyond the grain's window, query PostgreSQL directly. No
-Redis.**
+catalogue or a page of history query PostgreSQL directly. No Redis.**
 
-- **Hot state is served by the owning grain from memory.** Membership, the
-  recent-message window, and connection sets are answered by the grain, hydrated
-  from the store on activation ([ADR-007](adr-007-database-authoritative-persistence.md)).
+- **Hot state is served by the owning grain from memory.** Membership, recent
+  events, and connection sets are answered by the grain. Membership is hydrated from
+  the store on activation, and recent events when they are first requested
+  ([ADR-007](adr-007-database-authoritative-persistence.md)).
   The grain's copy is not a second *independent* writer racing the database — it is
   rebuilt from the record of truth and reflects the grain's own serialized writes.
-- **Cold reads go straight to PostgreSQL.** The room catalogue and history
-  pagination beyond the in-memory window are read from the gateway tier directly
-  against the database. A history read also checks the caller's membership there.
+- **The Room grain supplies a room's recent events when a client connects or
+  joins.** The grain loads the newest 30 timeline events, messages and membership
+  changes alike, at the first request for them. Each event it commits afterwards enters
+  the window and evicts the oldest one. After a failed write, whose event may be
+  durable all the same, the grain drops the window, and the next request loads it
+  again. Commands do not need the window, so a timeline that cannot be read leaves the
+  room usable. A connecting client receives the window of every
+  joined room over the WebSocket. After a join, every connection of the user receives
+  the `joined` event and then the window of that room the same way
+  ([ADR-002](adr-002-client-protocol.md)). An empty window is sent as an empty list,
+  so a client can tell a room without events from a window that did not arrive.
+- **Cold reads go straight to PostgreSQL.** The gateway reads the room catalogue and
+  every page of `GET /rooms/{id}/events` from the database, the newest page included.
+  A client that wants more than the recent events continues from the cursor it
+  received with them. A history read also checks the caller's membership there.
   The membership row is the record of truth, and the check activates no grain for a
   request that otherwise needs only the database.
   Accepting the database's latency for cold queries is the trade; cold queries are
@@ -84,6 +96,38 @@ Redis.**
   enormous fan-in) concentrates load on one activation rather than being smeared
   across cache replicas. The actor-model answer (sharding the entity itself) is a
   redesign of that entity, not a cache.
+- **Every connect activates the Room grain of every joined room.** Recent events
+  exist only in an active grain, so a user in many idle rooms causes one activation,
+  with its database reads, per room. An idle connection repeats this whenever its User
+  grain passivates and the connection registers again
+  ([ADR-006](adr-006-bidirectional-watch-pattern.md)). That interval is shorter than
+  the Room grain's passivation timeout, so a room stays active while any member has an
+  idle connection. A member who keeps sending commands or receiving events keeps the
+  User grain active, so nothing is repeated, and a quiet room passivates.
+- **A room's deliveries wait while a joining user's recent events are fetched.** The
+  User grain fetches them while it handles the notification of the join, so that each
+  connection receives them ahead of the messages that follow. The Room grain's fan-out
+  worker waits for that call, and so does every other room's worker that reaches the
+  joining user meanwhile. The `joined` event for the other members, later messages, and
+  the joining user's other commands are normally delayed by one read from memory, or
+  by one database read if the window is not loaded yet. If the Room grain does not
+  answer, the fetch gives up after about two seconds, or later if the grain must be
+  located first. When several users join a slow room at once, their delays add up.
+- **The device that joins usually reads the history once.** The HTTP response does not
+  wait for the recent events, so the client opens the room before they arrive.
+- **A lost `joined` notification also loses the recent events.** The device that joined
+  reads the history instead. The user's other devices do not list the room until they
+  load the list again.
+- **A retried join can deliver the recent events twice.** This happens if the first
+  response was lost. Clients dedup events by ID.
+- **A delivery missed during a session stays missing until the next recent events
+  arrive.** A client does not read history for a room whose recent events it holds.
+  A reconnect, or the re-registration in [ADR-006](adr-006-bidirectional-watch-pattern.md),
+  sends them again. If that repeat fails for a room, the client gets no sign of it.
+- **Two activations of one Room grain can each miss the other's events.** The cluster
+  can briefly host both during a network partition. Each window then holds only the
+  writes of its own activation, so recent events can have gaps that the history read
+  does not have.
 
 ### Neutral
 
@@ -124,5 +168,5 @@ can already serve cluster-wide at memory speed.
   grain-served reads inherit.
 - [ADR-005](adr-005-unconditional-fan-out.md) — the delivery design that removes the
   presence-store temptation.
-- `internal/grain/room/state.go` — the in-memory member cache and bounded
-  recent-message window that *are* the hot tier.
+- `internal/grain/room/state.go` — the in-memory member cache and recent-event
+  window that *are* the hot tier.
